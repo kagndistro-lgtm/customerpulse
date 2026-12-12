@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CustomerPulse — Live Customer, Brand &amp; Operations Feed</title>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            200: '#c7d2fe',
+                            300: '#a5b4fc',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase Compat SDKs (Avoids <script type="module"> bundler conflicts) -->
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
+    <style>
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .note-enter {
+            animation: slideIn 0.18s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-20 shadow-2xs">
+        <button type="button" data-action="navigate-home" class="flex items-center gap-2.5 text-left group cursor-pointer focus:outline-none">
+            <div class="w-9 h-9 rounded-xl bg-brand-600 group-hover:bg-brand-700 text-white flex items-center justify-center shadow-xs transition">
+                <i data-lucide="activity" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight group-hover:text-brand-600 transition">CustomerPulse</h1>
+                <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Live Customer, Brand &amp; Operations Feed</p>
+            </div>
+        </button>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Real-time Sync Status Pill -->
+            <span id="sync-status-pill" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200/80">
+                <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="sync-status-text">Connecting...</span>
+            </span>
+        </div>
+    </header>
+
+    <!-- Main App Container -->
+    <main id="app-root" class="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-5 overflow-x-hidden"></main>
+
+    <!-- Add Customer / Brand Modal -->
+    <div id="add-customer-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden note-enter">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="add-modal-title" class="text-base font-semibold text-slate-900">Add New Entry</h3>
+                <button type="button" data-action="close-add-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="add-customer-form" class="p-6 space-y-4">
+                <div>
+                    <label for="cust-assignee" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Section *</label>
+                    <select id="cust-assignee" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
+                        <option value="Customers">Customers</option>
+                        <option value="Brands">Brands (Pick-ups &amp; Deliveries)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="cust-name" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Customer or Brand Name *</label>
+                    <input type="text" id="cust-name" required placeholder="e.g., Jordan Lee or Lumina Apparel" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
+                </div>
+                <div>
+                    <label for="cust-company" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Company / Route / Location</label>
+                    <input type="text" id="cust-company" placeholder="e.g., Horizon Logistics or Warehouse Dock B" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="cust-email" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Contact Email / Phone</label>
+                        <input type="text" id="cust-email" placeholder="contact@company.com" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
+                    </div>
+                    <div>
+                        <label for="cust-status" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Status</label>
+                        <select id="cust-status" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
+                            <option value="Active">Active</option>
+                            <option value="Needs Attention">Needs Attention</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" data-action="close-add-modal" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition cursor-pointer">Save Entry</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bulk Import Modal -->
+    <div id="import-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl overflow-hidden note-enter">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-semibold text-slate-900">Import Customers &amp; Brands</h3>
+                        <p class="text-xs text-slate-500">Upload a CSV file or paste rows from Excel / Google Sheets</p>
+                    </div>
+                </div>
+                <button type="button" data-action="close-import-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="import-form" class="p-6 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+                    <div class="flex items-center gap-2">
+                        <label for="import-file-input" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2 rounded-lg shadow-2xs cursor-pointer transition">
+                            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-brand-600"></i>
+                            <span>Choose .CSV File</span>
+                        </label>
+                        <input type="file" id="import-file-input" accept=".csv,.txt" class="hidden">
+                        <button type="button" data-action="fill-import-sample" class="text-xs font-medium text-brand-600 hover:text-brand-700 underline cursor-pointer">
+                            Insert example
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <label for="import-default-assignee" class="text-xs text-slate-500 font-medium">Default section:</label>
+                        <select id="import-default-assignee" class="text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500">
+                            <option value="Customers">Customers</option>
+                            <option value="Brands">Brands</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="import-textarea" class="text-xs font-semibold text-slate-700 uppercase tracking-wider">Paste List (One per line)</label>
+                        <span class="text-[11px] text-slate-400">Format: Name, Company, Email, Role, Section, Initial Note</span>
+                    </div>
+                    <textarea
+                        id="import-textarea"
+                        rows="6"
+                        placeholder="Alex Rivera, Horizon Retail, alex@horizon.com, Buyer, Customers, Needs Q3 pricing sheet&#10;Lumina Apparel, Dock 4 Pickup, dispatch@lumina.co, Brand, Brands, Pickup scheduled Thursday 2pm"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                    ></textarea>
+                </div>
+
+                <div class="flex items-center justify-between bg-brand-50/60 border border-brand-100 rounded-xl px-3.5 py-2.5">
+                    <span id="import-preview-count" class="text-xs font-medium text-slate-700">0 entries ready to import</span>
+                    <span class="text-[11px] text-slate-500">Only Name is required</span>
+                </div>
+
+                <div class="pt-1 flex items-center justify-end gap-2">
+                    <button type="button" data-action="close-import-modal" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
+                    <button type="submit" id="import-submit-btn" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition cursor-pointer">Import Entries</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-6 note-enter">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-base font-semibold text-slate-900">Confirm Action</h3>
+            </div>
+            <p id="confirm-message" class="text-sm text-slate-600 mb-5 leading-relaxed">Are you sure you want to proceed?</p>
+            <div class="flex items-center justify-end gap-2">
+                <button type="button" data-action="close-confirm-modal" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
+                <button type="button" id="confirm-action-btn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition cursor-pointer">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Application Logic (Standard Script for Bundle Compatibility) -->
+    <script>
+        (function () {
+            var appId = typeof __app_id !== 'undefined' ? __app_id : 'customer-pulse-shared';
+            var ASSIGNEES = ['Customers', 'Brands'];
+            var REVERT_WINDOW_MS = 30000;
+
+            var NOTE_TAGS = [
+                'General',
+                'Waiting For Inventory',
+                'Waiting For Pricing',
+                'Waiting For Approval',
+                'URGENT'
+            ];
+
+            var TAG_STYLES = {
+                'General': 'bg-slate-100 text-slate-700 border-slate-200',
+                'Waiting For Inventory': 'bg-amber-50 text-amber-800 border-amber-200',
+                'Waiting For Pricing': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'Waiting For Approval': 'bg-purple-50 text-purple-700 border-purple-200',
+                'URGENT': 'bg-rose-50 text-rose-700 border-rose-200 font-semibold'
+            };
+
+            var STATUS_STYLES = {
+                'Needs Attention': 'bg-amber-50 text-amber-700 border-amber-200/80',
+                'Active': 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+            };
+
+            var ASSIGNEE_META = {
+                Customers: {
+                    title: 'Customers',
+                    subtitle: 'Client accounts & live support tickets',
+                    icon: 'users',
+                    accentBg: 'bg-brand-600',
+                    badgeBg: 'bg-brand-50 text-brand-700 border-brand-200/80',
+                    cardBorder: 'border-t-brand-500',
+                    addBtnLabel: 'Add Customer'
+                },
+                Brands: {
+                    title: 'Brands',
+                    subtitle: 'Brand pick-ups, deliveries & dock schedules',
+                    icon: 'truck',
+                    accentBg: 'bg-teal-600',
+                    badgeBg: 'bg-teal-50 text-teal-700 border-teal-200/80',
+                    cardBorder: 'border-t-teal-500',
+                    addBtnLabel: 'Add Brand'
+                }
+            };
+
+            var db = null;
+            var auth = null;
+            var currentUser = null;
+            var customersColRef = null;
+            var todosColRef = null;
+            var unsubscribeCustomers = null;
+            var unsubscribeTodos = null;
+            var todoRevertTimerInterval = null;
+
+            var state = {
+                currentView: 'HOME',
+                customers: [],
+                todos: [],
+                recentlyCompletedTodos: [],
+                selectedCustomerId: null,
+                searchQuery: '',
+                assigneeFilter: 'ALL',
+                statusFilter: 'ALL',
+                noteFilter: 'ACTIVE',
+                selectedTag: 'General',
+                editingNoteId: null
+            };
+
+            function refreshIcons() {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons();
+                }
+            }
+
+            var escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+            function escapeHTML(str) {
+                if (str === null || str === undefined) return '';
+                return String(str).replace(/[&<>"']/g, function (ch) { return escapeMap[ch]; });
+            }
+
+            function generateId(prefix) {
+                return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            }
+
+            function getCustomerLastActivity(customer) {
+                var latest = Number(customer.updatedAt || customer.createdAt || 0);
+                if (Array.isArray(customer.notes)) {
+                    for (var i = 0; i < customer.notes.length; i++) {
+                        var note = customer.notes[i];
+                        var noteTs = Number(note.updatedAt || note.createdAt || 0);
+                        if (noteTs > latest) latest = noteTs;
+                    }
+                }
+                return latest;
+            }
+
+            function sortCustomersByRecentActivity() {
+                state.customers.sort(function (a, b) {
+                    return getCustomerLastActivity(b) - getCustomerLastActivity(a);
+                });
+            }
+
+            function formatRelativeTime(timestamp) {
+                if (!timestamp) return 'Just now';
+                var diffSec = Math.floor((Date.now() - timestamp) / 1000);
+                if (diffSec < 60) return 'Just now';
+                var diffMin = Math.floor(diffSec / 60);
+                if (diffMin < 60) return diffMin + 'm ago';
+                var diffHr = Math.floor(diffMin / 60);
+                if (diffHr < 24) return diffHr + 'h ago';
+                var diffDay = Math.floor(diffHr / 24);
+                if (diffDay < 7) return diffDay + 'd ago';
+                return new Date(timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            }
+
+            function formatFullTimestamp(timestamp) {
+                return new Date(timestamp).toLocaleString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit'
+                });
+            }
+
+            function getInitials(name) {
+                return (name || '?')
+                    .trim()
+                    .split(/\s+/)
+                    .map(function (part) { return part[0]; })
+                    .join('')
+                    .toUpperCase()
+                    .slice(0, 2) || '?';
+            }
+
+            function getSelectedCustomer() {
+                return state.customers.find(function (c) { return c.id === state.selectedCustomerId; }) || null;
+            }
+
+            function setSyncStatus(mode, label) {
+                var dot = document.getElementById('sync-status-dot');
+                var text = document.getElementById('sync-status-text');
+                if (!dot || !text) return;
+
+                text.textContent = label;
+                dot.className = 'w-2 h-2 rounded-full';
+                if (mode === 'live') {
+                    dot.classList.add('bg-emerald-500');
+                } else if (mode === 'saving') {
+                    dot.classList.add('bg-brand-500', 'animate-ping');
+                } else {
+                    dot.classList.add('bg-amber-400');
+                }
+            }
+
+            function loadLocalFallback() {
+                try {
+                    var raw = localStorage.getItem('customer_pulse_fallback_v1');
+                    if (raw) {
+                        var parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed)) {
+                            state.customers = parsed;
+                            sortCustomersByRecentActivity();
+                        }
+                    }
+                    var rawTodos = localStorage.getItem('customer_pulse_todos_v1');
+                    if (rawTodos) {
+                        var parsedTodos = JSON.parse(rawTodos);
+                        if (Array.isArray(parsedTodos)) {
+                            state.todos = parsedTodos.sort(function (a, b) {
+                                return (b.createdAt || 0) - (a.createdAt || 0);
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Local fallback read failed:', e);
+                }
+            }
+
+            function saveLocalFallback() {
+                try {
+                    localStorage.setItem('customer_pulse_fallback_v1', JSON.stringify(state.customers));
+                    localStorage.setItem('customer_pulse_todos_v1', JSON.stringify(state.todos));
+                } catch (e) {
+                    console.warn('Local fallback write failed:', e);
+                }
+            }
+
+            function initRealtimeSync() {
+                try {
+                    if (
+                        typeof __firebase_config === 'undefined' ||
+                        !__firebase_config ||
+                        typeof window.firebase === 'undefined'
+                    ) {
+                        loadLocalFallback();
+                        setSyncStatus('offline', 'Offline mode (local storage)');
+                        renderApp();
+                        return;
+                    }
+
+                    var firebaseConfig = typeof __firebase_config === 'string'
+                        ? JSON.parse(__firebase_config)
+                        : __firebase_config;
+
+                    var app = window.firebase.apps.length
+                        ? window.firebase.app()
+                        : window.firebase.initializeApp(firebaseConfig);
+
+                    auth = app.auth();
+                    db = app.firestore();
+
+                    var authPromise = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
+                        ? auth.signInWithCustomToken(__initial_auth_token)
+                        : auth.signInAnonymously();
+
+                    authPromise.then(function (cred) {
+                        currentUser = (cred && cred.user) || auth.currentUser;
+
+                        customersColRef = db.collection('artifacts').doc(appId)
+                            .collection('public').doc('data').collection('customers');
+                        todosColRef = db.collection('artifacts').doc(appId)
+                            .collection('public').doc('data').collection('todos');
+
+                        unsubscribeCustomers = customersColRef.onSnapshot(
+                            function (snapshot) {
+                                var remoteList = [];
+                                snapshot.forEach(function (docSnap) {
+                                    var data = docSnap.data();
+                                    remoteList.push(Object.assign({}, data, {
+                                        id: docSnap.id,
+                                        assignee: ASSIGNEES.indexOf(data.assignee) !== -1 ? data.assignee : 'Customers',
+                                        notes: Array.isArray(data.notes) ? data.notes : []
+                                    }));
+                                });
+
+                                state.customers = remoteList;
+                                sortCustomersByRecentActivity();
+                                saveLocalFallback();
+
+                                if (state.currentView === 'CUSTOMER_DETAIL' && state.selectedCustomerId) {
+                                    var stillExists = state.customers.some(function (c) {
+                                        return c.id === state.selectedCustomerId;
+                                    });
+                                    if (!stillExists) {
+                                        state.currentView = 'HOME';
+                                        state.selectedCustomerId = null;
+                                    }
+                                }
+
+                                setSyncStatus('live', 'Live team sync');
+                                renderApp();
+                            },
+                            function (error) {
+                                console.error('Firestore snapshot error:', error);
+                                setSyncStatus('offline', 'Sync error — retrying');
+                            }
+                        );
+
+                        unsubscribeTodos = todosColRef.onSnapshot(
+                            function (snapshot) {
+                                var remoteTodos = [];
+                                snapshot.forEach(function (docSnap) {
+                                    var data = docSnap.data();
+                                    remoteTodos.push(Object.assign({}, data, { id: docSnap.id }));
+                                });
+                                remoteTodos.sort(function (a, b) {
+                                    return (b.createdAt || 0) - (a.createdAt || 0);
+                                });
+                                state.todos = remoteTodos;
+                                saveLocalFallback();
+                                if (state.currentView === 'HOME') {
+                                    renderTodoSectionOnly();
+                                }
+                            },
+                            function (error) {
+                                console.error('Todos snapshot error:', error);
+                            }
+                        );
+                    }).catch(function (err) {
+                        console.error('Firebase auth failed:', err);
+                        loadLocalFallback();
+                        setSyncStatus('offline', 'Offline mode');
+                        renderApp();
+                    });
+                } catch (err) {
+                    console.error('Firebase init failed:', err);
+                    loadLocalFallback();
+                    setSyncStatus('offline', 'Offline mode');
+                    renderApp();
+                }
+            }
+
+            function syncCustomerDoc(customer, bumpUpdatedAt) {
+                if (bumpUpdatedAt === undefined) bumpUpdatedAt = true;
+                if (!customer) return;
+                if (bumpUpdatedAt) customer.updatedAt = Date.now();
+                sortCustomersByRecentActivity();
+                saveLocalFallback();
+
+                if (!db || !customersColRef || !currentUser) return;
+
+                setSyncStatus('saving', 'Syncing...');
+                customersColRef.doc(customer.id).set({
+                    id: customer.id,
+                    name: customer.name || '',
+                    company: customer.company || '',
+                    email: customer.email || '',
+                    role: customer.role || '',
+                    assignee: ASSIGNEES.indexOf(customer.assignee) !== -1 ? customer.assignee : 'Customers',
+                    status: customer.status || 'Active',
+                    createdAt: customer.createdAt || Date.now(),
+                    updatedAt: customer.updatedAt || Date.now(),
+                    notes: Array.isArray(customer.notes) ? customer.notes : []
+                }).then(function () {
+                    setSyncStatus('live', 'Live team sync');
+                }).catch(function (err) {
+                    console.error('Failed to sync customer:', err);
+                    setSyncStatus('offline', 'Sync failed');
+                    showToast('Could not sync to cloud. Check connection.');
+                });
+            }
+
+            function deleteCustomerDoc(customerId) {
+                saveLocalFallback();
+                if (!db || !customersColRef || !currentUser) return;
+                setSyncStatus('saving', 'Syncing...');
+                customersColRef.doc(customerId).delete().then(function () {
+                    setSyncStatus('live', 'Live team sync');
+                }).catch(function (err) {
+                    console.error('Failed to delete customer:', err);
+                    showToast('Could not delete from cloud.');
+                });
+            }
+
+            function syncTodoDoc(todo) {
+                saveLocalFallback();
+                if (!db || !todosColRef || !currentUser || !todo) return;
+                setSyncStatus('saving', 'Syncing...');
+                todosColRef.doc(todo.id).set({
+                    id: todo.id,
+                    text: todo.text || '',
+                    createdAt: todo.createdAt || Date.now()
+                }).then(function () {
+                    setSyncStatus('live', 'Live team sync');
+                }).catch(function (err) {
+                    console.error('Failed to sync todo:', err);
+                    setSyncStatus('offline', 'Sync failed');
+                });
+            }
+
+            function deleteTodoDoc(todoId) {
+                saveLocalFallback();
+                if (!db || !todosColRef || !currentUser) return;
+                setSyncStatus('saving', 'Syncing...');
+                todosColRef.doc(todoId).delete().then(function () {
+                    setSyncStatus('live', 'Live team sync');
+                }).catch(function (err) {
+                    console.error('Failed to delete todo:', err);
+                });
+            }
+
+            function syncMultipleCustomerDocs(newEntries) {
+                sortCustomersByRecentActivity();
+                saveLocalFallback();
+
+                if (!db || !customersColRef || !currentUser) return;
+
+                setSyncStatus('saving', 'Syncing import...');
+                var batch = db.batch();
+                newEntries.forEach(function (entry) {
+                    batch.set(customersColRef.doc(entry.id), entry);
+                });
+                batch.commit().then(function () {
+                    setSyncStatus('live', 'Live team sync');
+                }).catch(function (err) {
+                    console.error('Batch import sync failed:', err);
+                    setSyncStatus('offline', 'Sync failed');
+                    showToast('Cloud sync failed for bulk import.');
+                });
+            }
+
+            function captureActiveDraft() {
+                var active = document.activeElement;
+                if (!active || !active.id) return null;
+                if (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA') return null;
+                return {
+                    id: active.id,
+                    value: active.value,
+                    start: active.selectionStart,
+                    end: active.selectionEnd
+                };
+            }
+
+            function restoreActiveDraft(draft) {
+                if (!draft) return;
+                var el = document.getElementById(draft.id);
+                if (!el) return;
+                if (el.value !== draft.value) el.value = draft.value;
+                el.focus();
+                if (typeof draft.start === 'number' && typeof draft.end === 'number') {
+                    el.setSelectionRange(draft.start, draft.end);
+                }
+            }
+
+            function renderApp() {
+                var root = document.getElementById('app-root');
+                if (!root) return;
+
+                var activeDraft = captureActiveDraft();
+                var composerEl = document.getElementById('note-composer-input');
+                var composerDraft = composerEl ? composerEl.value : null;
+
+                if (state.currentView === 'CUSTOMER_DETAIL') {
+                    var customer = getSelectedCustomer();
+                    if (!customer) {
+                        state.currentView = 'HOME';
+                        renderHomePage(root);
+                    } else {
+                        renderCustomerDetailPage(root, customer);
+                        var nextComposer = document.getElementById('note-composer-input');
+                        if (nextComposer && composerDraft !== null && nextComposer.value !== composerDraft) {
+                            nextComposer.value = composerDraft;
+                        }
+                    }
+                } else {
+                    renderHomePage(root);
+                }
+
+                refreshIcons();
+                restoreActiveDraft(activeDraft);
+            }
+
+            function renderHomePage(root) {
+                var queryText = state.searchQuery.trim().toLowerCase();
+
+                var filteredCustomers = state.customers.filter(function (c) {
+                    if (state.statusFilter !== 'ALL' && c.status !== state.statusFilter) return false;
+                    if (!queryText) return true;
+
+                    var matchesBasic =
+                        (c.name || '').toLowerCase().indexOf(queryText) !== -1 ||
+                        (c.company || '').toLowerCase().indexOf(queryText) !== -1 ||
+                        (c.email || '').toLowerCase().indexOf(queryText) !== -1;
+
+                    if (matchesBasic) return true;
+
+                    return (c.notes || []).some(function (n) {
+                        return (n.text || '').toLowerCase().indexOf(queryText) !== -1 ||
+                               (n.tag || '').toLowerCase().indexOf(queryText) !== -1;
+                    });
+                });
+
+                var visibleAssignees = state.assigneeFilter === 'ALL' ? ASSIGNEES : [state.assigneeFilter];
+
+                var totalOpenNotes = 0;
+                var totalNeedsAttention = 0;
+                for (var i = 0; i < state.customers.length; i++) {
+                    var c = state.customers[i];
+                    if (c.status === 'Needs Attention') totalNeedsAttention++;
+                    if (Array.isArray(c.notes)) {
+                        for (var j = 0; j < c.notes.length; j++) {
+                            if (!c.notes[j].archived && !c.notes[j].strikethrough) totalOpenNotes++;
+                        }
+                    }
+                }
+
+                root.innerHTML =
+                    '<div class="note-enter">' +
+                        '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
+                            '<div>' +
+                                '<h2 class="text-2xl font-bold text-slate-900 tracking-tight">Workspace Directory</h2>' +
+                                '<p class="text-sm text-slate-500 mt-0.5">' +
+                                    state.customers.length + ' total accounts &middot; ' + totalOpenNotes + ' open notes &middot; ' + totalNeedsAttention + ' needs attention' +
+                                '</p>' +
+                            '</div>' +
+                            '<div class="flex flex-wrap items-center gap-2">' +
+                                '<button type="button" data-action="open-import-modal" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-2xs transition cursor-pointer">' +
+                                    '<i data-lucide="upload" class="w-4 h-4 text-slate-500"></i>' +
+                                    '<span>Import</span>' +
+                                '</button>' +
+                                '<button type="button" data-action="open-add-modal" data-assignee="Customers" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer">' +
+                                    '<i data-lucide="plus" class="w-4 h-4"></i>' +
+                                    '<span>Add Entry</span>' +
+                                '</button>' +
+                            '</div>' +
+                        '</div>' +
+
+                        '<div class="mt-5 bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">' +
+                            '<div class="relative flex-1">' +
+                                '<i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>' +
+                                '<input type="text" id="home-search-input" value="' + escapeHTML(state.searchQuery) + '" placeholder="Search customers, brands, companies, or note keywords..." class="w-full pl-10 pr-9 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 transition">' +
+                                (state.searchQuery
+                                    ? '<button type="button" data-action="clear-search" title="Clear search" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>'
+                                    : '') +
+                            '</div>' +
+
+                            '<div class="flex flex-wrap items-center gap-2">' +
+                                '<div class="inline-flex items-center bg-slate-100 p-1 rounded-xl">' +
+                                    ['ALL', 'Customers', 'Brands'].map(function (sec) {
+                                        var active = state.assigneeFilter === sec;
+                                        var label = sec === 'ALL' ? 'All Sections' : sec;
+                                        return '<button type="button" data-action="filter-assignee" data-value="' + sec + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' + (active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' + label + '</button>';
+                                    }).join('') +
+                                '</div>' +
+                                '<div class="inline-flex items-center bg-slate-100 p-1 rounded-xl">' +
+                                    ['ALL', 'Needs Attention', 'Active'].map(function (st) {
+                                        var active = state.statusFilter === st;
+                                        var label = st === 'ALL' ? 'All Statuses' : st;
+                                        return '<button type="button" data-action="filter-status" data-value="' + st + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' + (active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' + label + '</button>';
+                                    }).join('') +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+
+                        '<div class="mt-5 w-full">' +
+                            '<div class="grid grid-cols-1 ' + (visibleAssignees.length === 2 ? 'lg:grid-cols-3' : 'md:grid-cols-2') + ' gap-4 xl:gap-6 items-start w-full">' +
+                                visibleAssignees.map(function (assignee) { return renderAssigneeColumn(assignee, filteredCustomers); }).join('') +
+                                '<div id="home-todo-wrapper" class="min-w-0 w-full">' + renderTodoSectionHTML() + '</div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>';
+            }
+
+            function renderAssigneeColumn(assignee, filteredCustomers) {
+                var meta = ASSIGNEE_META[assignee] || ASSIGNEE_META.Customers;
+                var items = filteredCustomers.filter(function (c) { return (c.assignee || 'Customers') === assignee; });
+                var attentionCount = items.filter(function (c) { return c.status === 'Needs Attention'; }).length;
+                var openNotesCount = items.reduce(function (acc, c) {
+                    return acc + (c.notes || []).filter(function (n) { return !n.archived && !n.strikethrough; }).length;
+                }, 0);
+
+                var emptyHtml = (state.searchQuery || state.statusFilter !== 'ALL')
+                    ? '<p class="text-xs font-medium text-slate-500">No ' + meta.title.toLowerCase() + ' match your current filter.</p>' +
+                      '<button type="button" data-action="reset-filters" class="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700 underline cursor-pointer">Reset filters</button>'
+                    : '<p class="text-xs font-medium text-slate-500">No ' + meta.title.toLowerCase() + ' added yet.</p>' +
+                      '<button type="button" data-action="open-add-modal" data-assignee="' + assignee + '" class="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 cursor-pointer"><i data-lucide="plus" class="w-3.5 h-3.5"></i><span>' + meta.addBtnLabel + '</span></button>';
+
+                return '<section class="bg-white border border-slate-200 border-t-4 ' + meta.cardBorder + ' rounded-2xl p-3.5 sm:p-4 shadow-2xs min-w-0">' +
+                    '<div class="flex items-start justify-between gap-2 pb-3.5 border-b border-slate-100">' +
+                        '<div class="flex items-center gap-2.5 min-w-0">' +
+                            '<div class="w-9 h-9 rounded-xl ' + meta.accentBg + ' text-white flex items-center justify-center shadow-xs shrink-0">' +
+                                '<i data-lucide="' + meta.icon + '" class="w-4 h-4"></i>' +
+                            '</div>' +
+                            '<div class="min-w-0">' +
+                                '<div class="flex items-center gap-1.5">' +
+                                    '<h3 class="text-base font-bold text-slate-900 tracking-tight truncate">' + meta.title + '</h3>' +
+                                    '<span class="px-2 py-0.5 rounded-full text-xs font-semibold border ' + meta.badgeBg + ' shrink-0">' + items.length + '</span>' +
+                                '</div>' +
+                                '<p class="text-[11px] text-slate-500 mt-0.5 truncate">' + meta.subtitle + '</p>' +
+                            '</div>' +
+                        '</div>' +
+                        '<button type="button" data-action="open-add-modal" data-assignee="' + assignee + '" class="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-semibold px-2.5 py-1.5 rounded-xl transition cursor-pointer shrink-0">' +
+                            '<i data-lucide="plus" class="w-3.5 h-3.5"></i>' +
+                            '<span>Add</span>' +
+                        '</button>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-3 text-xs text-slate-500 py-2.5 border-b border-slate-100">' +
+                        '<span class="font-medium text-slate-700">' + openNotesCount + ' open ' + (openNotesCount === 1 ? 'note' : 'notes') + '</span>' +
+                        '<span>&bull;</span>' +
+                        '<span class="' + (attentionCount > 0 ? 'text-amber-700 font-semibold' : '') + '">' + attentionCount + ' needs attention</span>' +
+                    '</div>' +
+                    '<div class="mt-3.5 space-y-3">' +
+                        (items.length === 0
+                            ? '<div class="bg-slate-50/70 border border-dashed border-slate-200 rounded-xl py-8 px-4 text-center">' + emptyHtml + '</div>'
+                            : items.map(renderCustomerCard).join('')) +
+                    '</div>' +
+                '</section>';
+            }
+
+            function renderCustomerCard(customer) {
+                var notes = Array.isArray(customer.notes) ? customer.notes : [];
+                var activeNotes = notes.filter(function (n) { return !n.archived; });
+                var openCount = activeNotes.filter(function (n) { return !n.strikethrough; }).length;
+                var latestNote = activeNotes[0] || notes[0] || null;
+                var statusClass = STATUS_STYLES[customer.status] || STATUS_STYLES.Active;
+                var lastUpdated = getCustomerLastActivity(customer);
+
+                var notePreviewHtml = latestNote
+                    ? '<div class="mt-2.5 bg-white border border-slate-200/70 rounded-lg px-2.5 py-2 text-xs">' +
+                          '<div class="flex items-center justify-between gap-2 mb-1">' +
+                              '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium border ' + (TAG_STYLES[latestNote.tag] || TAG_STYLES.General) + '">' + escapeHTML(latestNote.tag || 'General') + '</span>' +
+                              '<span class="text-[10px] text-slate-400">' + formatRelativeTime(latestNote.updatedAt || latestNote.createdAt) + '</span>' +
+                          '</div>' +
+                          '<p class="text-slate-600 line-clamp-2 ' + (latestNote.strikethrough ? 'line-through text-slate-400' : '') + '">' + escapeHTML(latestNote.text) + '</p>' +
+                      '</div>'
+                    : '<p class="mt-2.5 text-xs text-slate-400 italic">No notes yet — click to open feed</p>';
+
+                return '<div data-action="open-customer" data-id="' + escapeHTML(customer.id) + '" class="group bg-slate-50/60 hover:bg-white border border-slate-200/90 hover:border-brand-300 rounded-xl p-3.5 transition shadow-2xs hover:shadow-sm cursor-pointer">' +
+                    '<div class="flex items-start justify-between gap-2.5">' +
+                        '<div class="flex items-center gap-3 min-w-0">' +
+                            '<div class="w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-700 group-hover:border-brand-200 group-hover:text-brand-700 font-bold text-xs flex items-center justify-center shrink-0 transition">' +
+                                escapeHTML(getInitials(customer.name)) +
+                            '</div>' +
+                            '<div class="min-w-0">' +
+                                '<h4 class="text-sm font-bold text-slate-900 group-hover:text-brand-600 truncate transition">' + escapeHTML(customer.name) + '</h4>' +
+                                '<p class="text-xs text-slate-500 truncate">' + (customer.company ? escapeHTML(customer.company) : 'No company specified') + '</p>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="flex items-center gap-1.5 shrink-0">' +
+                            '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ' + statusClass + '">' + escapeHTML(customer.status || 'Active') + '</span>' +
+                            '<button type="button" data-action="delete-customer" data-id="' + escapeHTML(customer.id) + '" title="Delete entry" class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-rose-600 rounded-lg transition cursor-pointer">' +
+                                '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>' +
+                            '</button>' +
+                        '</div>' +
+                    '</div>' +
+                    notePreviewHtml +
+                    '<div class="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] text-slate-500">' +
+                        '<span class="font-semibold ' + (openCount > 0 ? 'text-brand-600' : 'text-slate-500') + '">' + openCount + ' open ' + (openCount === 1 ? 'note' : 'notes') + '</span>' +
+                        '<span>Updated ' + formatRelativeTime(lastUpdated) + '</span>' +
+                    '</div>' +
+                '</div>';
+            }
+
+            function renderTodoSectionHTML() {
+                var now = Date.now();
+                state.recentlyCompletedTodos = state.recentlyCompletedTodos.filter(function (entry) {
+                    return entry.expiresAt > now;
+                });
+                var latestCompleted = state.recentlyCompletedTodos[0] || null;
+                var secondsLeft = latestCompleted ? Math.max(1, Math.ceil((latestCompleted.expiresAt - now) / 1000)) : 0;
+
+                var revertBannerHtml = latestCompleted
+                    ? '<div class="mt-3 flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-xl text-xs font-medium shadow-2xs">' +
+                          '<span class="truncate">Done: <strong class="font-semibold line-through">' + escapeHTML(latestCompleted.item.text) + '</strong></span>' +
+                          '<button type="button" data-action="revert-todo" data-id="' + escapeHTML(latestCompleted.item.id) + '" class="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0">' +
+                              '<i data-lucide="undo-2" class="w-3.5 h-3.5"></i>' +
+                              '<span>Revert (<span data-todo-countdown="' + escapeHTML(latestCompleted.item.id) + '">' + secondsLeft + '</span>s)</span>' +
+                          '</button>' +
+                      '</div>'
+                    : '';
+
+                var listHtml = state.todos.length === 0
+                    ? '<div class="bg-slate-50/70 border border-dashed border-slate-200 rounded-xl py-8 px-4 text-center"><p class="text-xs font-medium text-slate-500">All caught up! Add a task above.</p></div>'
+                    : '<ul class="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden bg-white">' +
+                          state.todos.map(function (todo) {
+                              return '<li class="group flex items-center justify-between gap-2.5 px-3 py-2.5 hover:bg-slate-50/90 transition">' +
+                                  '<label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer select-none">' +
+                                      '<input type="checkbox" data-action="complete-todo" data-id="' + escapeHTML(todo.id) + '" class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0">' +
+                                      '<span class="text-xs sm:text-sm text-slate-800 break-words leading-snug">' + escapeHTML(todo.text) + '</span>' +
+                                  '</label>' +
+                                  '<span class="text-[11px] text-slate-400 shrink-0">' + formatRelativeTime(todo.createdAt) + '</span>' +
+                              '</li>';
+                          }).join('') +
+                      '</ul>';
+
+                return '<section class="bg-white border border-slate-200 border-t-4 border-t-emerald-500 rounded-2xl p-3.5 sm:p-4 shadow-2xs min-w-0">' +
+                    '<div class="flex items-start justify-between gap-2 pb-3.5 border-b border-slate-100">' +
+                        '<div class="flex items-center gap-2.5 min-w-0">' +
+                            '<div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">' +
+                                '<i data-lucide="list-checks" class="w-4 h-4"></i>' +
+                            '</div>' +
+                            '<div class="min-w-0">' +
+                                '<div class="flex items-center gap-1.5">' +
+                                    '<h3 class="text-base font-bold text-slate-900 tracking-tight truncate">To-Do List</h3>' +
+                                    '<span class="px-2 py-0.5 rounded-full text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200/80 shrink-0">' + state.todos.length + '</span>' +
+                                '</div>' +
+                                '<p class="text-[11px] text-slate-500 mt-0.5 truncate">Quick action items &amp; reminders</p>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                    revertBannerHtml +
+                    '<form id="add-todo-form" class="mt-3.5 flex items-center gap-2">' +
+                        '<div class="relative flex-1 min-w-0">' +
+                            '<input type="text" id="new-todo-input" placeholder="Add a quick task..." class="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 transition">' +
+                        '</div>' +
+                        '<button type="submit" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-2xs transition cursor-pointer shrink-0">' +
+                            '<i data-lucide="plus" class="w-3.5 h-3.5"></i>' +
+                            '<span>Add</span>' +
+                        '</button>' +
+                    '</form>' +
+                    '<div class="mt-3.5">' + listHtml + '</div>' +
+                '</section>';
+            }
+
+            function renderTodoSectionOnly() {
+                var wrapper = document.getElementById('home-todo-wrapper');
+                if (!wrapper) return;
+                var activeDraft = captureActiveDraft();
+                wrapper.innerHTML = renderTodoSectionHTML();
+                refreshIcons();
+                restoreActiveDraft(activeDraft);
+            }
+
+            function renderCustomerDetailPage(root, customer) {
+                var notes = Array.isArray(customer.notes) ? customer.notes : [];
+                var activeNotes = notes.filter(function (n) { return !n.archived; });
+                var archivedNotes = notes.filter(function (n) { return n.archived; });
+                var struckActiveCount = activeNotes.filter(function (n) { return n.strikethrough; }).length;
+
+                var visibleNotes = activeNotes;
+                if (state.noteFilter === 'ARCHIVED') visibleNotes = archivedNotes;
+                else if (state.noteFilter === 'ALL') visibleNotes = notes;
+
+                var isBrand = customer.assignee === 'Brands';
+
+                root.innerHTML =
+                    '<div class="max-w-4xl mx-auto note-enter">' +
+                        '<div class="mb-4 flex items-center justify-between">' +
+                            '<button type="button" data-action="navigate-home" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 px-3.5 py-2 rounded-xl shadow-2xs transition cursor-pointer">' +
+                                '<i data-lucide="arrow-left" class="w-4 h-4"></i>' +
+                                '<span>Back to Directory</span>' +
+                            '</button>' +
+                            '<button type="button" data-action="delete-customer" data-id="' + escapeHTML(customer.id) + '" class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200/80 bg-white px-3 py-2 rounded-xl transition cursor-pointer">' +
+                                '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>' +
+                                '<span>Delete ' + (isBrand ? 'Brand' : 'Customer') + '</span>' +
+                            '</button>' +
+                        '</div>' +
+
+                        '<div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">' +
+                            '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
+                                '<div class="flex items-center gap-3.5">' +
+                                    '<div class="w-12 h-12 rounded-2xl ' + (isBrand ? 'bg-teal-600' : 'bg-brand-600') + ' text-white font-bold text-base flex items-center justify-center shadow-xs shrink-0">' +
+                                        escapeHTML(getInitials(customer.name)) +
+                                    '</div>' +
+                                    '<div>' +
+                                        '<h2 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">' + escapeHTML(customer.name) + '</h2>' +
+                                        '<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">' +
+                                            (customer.company ? '<span class="font-medium text-slate-700">' + escapeHTML(customer.company) + '</span>' : '') +
+                                            (customer.email ? '<span>&bull; ' + escapeHTML(customer.email) + '</span>' : '') +
+                                        '</div>' +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="flex flex-wrap items-center gap-2">' +
+                                    '<select data-action="change-assignee" data-id="' + escapeHTML(customer.id) + '" aria-label="Section" class="text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-500 cursor-pointer">' +
+                                        '<option value="Customers" ' + (customer.assignee === 'Customers' ? 'selected' : '') + '>Customers</option>' +
+                                        '<option value="Brands" ' + (customer.assignee === 'Brands' ? 'selected' : '') + '>Brands</option>' +
+                                    '</select>' +
+                                    '<select data-action="change-status" data-id="' + escapeHTML(customer.id) + '" aria-label="Status" class="text-xs font-semibold border rounded-xl px-3 py-2 focus:outline-none cursor-pointer ' + (STATUS_STYLES[customer.status] || STATUS_STYLES.Active) + '">' +
+                                        '<option value="Active" ' + (customer.status === 'Active' ? 'selected' : '') + '>Active</option>' +
+                                        '<option value="Needs Attention" ' + (customer.status === 'Needs Attention' ? 'selected' : '') + '>Needs Attention</option>' +
+                                    '</select>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+
+                        '<div class="mt-5 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs">' +
+                            '<form id="add-note-form">' +
+                                '<label for="note-composer-input" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">' +
+                                    (isBrand ? 'Log Pick-up / Delivery Update' : 'Post Live Note / Ticket Update') +
+                                '</label>' +
+                                '<textarea id="note-composer-input" rows="3" placeholder="' + (isBrand ? 'e.g., Driver scheduled for Friday 10 AM dock pick-up... (Enter to post, Shift+Enter for new line)' : 'Type a live update, ticket note, or action item... (Enter to post, Shift+Enter for new line)') + '" class="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 transition resize-y"></textarea>' +
+                                '<div class="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+                                    '<div class="flex flex-wrap items-center gap-1.5">' +
+                                        NOTE_TAGS.map(function (tag) {
+                                            var isSelected = state.selectedTag === tag;
+                                            return '<button type="button" data-action="select-tag" data-tag="' + escapeHTML(tag) + '" class="px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ' +
+                                                (isSelected
+                                                    ? 'ring-2 ring-brand-500/30 border-brand-500 font-semibold ' + (TAG_STYLES[tag] || TAG_STYLES.General)
+                                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') +
+                                                '">' + escapeHTML(tag) + '</button>';
+                                        }).join('') +
+                                    '</div>' +
+                                    '<button type="submit" class="inline-flex items-center justify-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition cursor-pointer shrink-0">' +
+                                        '<i data-lucide="send" class="w-3.5 h-3.5"></i>' +
+                                        '<span>Post Note</span>' +
+                                    '</button>' +
+                                '</div>' +
+                            '</form>' +
+                        '</div>' +
+
+                        '<div class="mt-6 flex flex-wrap items-center justify-between gap-3">' +
+                            '<div class="inline-flex items-center bg-white border border-slate-200 p-1 rounded-xl shadow-2xs">' +
+                                '<button type="button" data-action="filter-notes" data-value="ACTIVE" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' + (state.noteFilter === 'ACTIVE' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900') + '">Active (' + activeNotes.length + ')</button>' +
+                                '<button type="button" data-action="filter-notes" data-value="ARCHIVED" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' + (state.noteFilter === 'ARCHIVED' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900') + '">Archived (' + archivedNotes.length + ')</button>' +
+                                '<button type="button" data-action="filter-notes" data-value="ALL" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' + (state.noteFilter === 'ALL' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900') + '">All (' + notes.length + ')</button>' +
+                            '</div>' +
+                            (state.noteFilter !== 'ARCHIVED' && struckActiveCount > 0
+                                ? '<button type="button" data-action="archive-all-struck" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 px-3 py-2 rounded-xl shadow-2xs transition cursor-pointer"><i data-lucide="archive" class="w-3.5 h-3.5 text-slate-500"></i><span>Archive resolved (' + struckActiveCount + ')</span></button>'
+                                : '') +
+                        '</div>' +
+
+                        '<div class="mt-4 space-y-3">' +
+                            (visibleNotes.length === 0
+                                ? '<div class="bg-white border border-dashed border-slate-200 rounded-2xl py-12 px-4 text-center">' +
+                                      '<div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5"><i data-lucide="message-square" class="w-5 h-5"></i></div>' +
+                                      '<p class="text-sm font-medium text-slate-600">' + (state.noteFilter === 'ARCHIVED' ? 'No archived notes for this account yet.' : 'No active notes yet. Use the box above to post the first update!') + '</p>' +
+                                  '</div>'
+                                : visibleNotes.map(renderNoteCard).join('')) +
+                        '</div>' +
+                    '</div>';
+            }
+
+            function renderNoteCard(note) {
+                var isEditing = state.editingNoteId === note.id;
+                var tagStyle = TAG_STYLES[note.tag] || TAG_STYLES.General;
+
+                var bodyHtml = isEditing
+                    ? '<div class="mt-2 space-y-2">' +
+                          '<textarea id="edit-note-textarea-' + escapeHTML(note.id) + '" data-note-id="' + escapeHTML(note.id) + '" rows="2" class="w-full px-3 py-2 bg-slate-50 border border-brand-400 rounded-xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/20">' + escapeHTML(note.text) + '</textarea>' +
+                          '<div class="flex items-center gap-2">' +
+                              '<button type="button" data-action="save-edit-note" data-id="' + escapeHTML(note.id) + '" class="px-3 py-1 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-lg cursor-pointer">Save</button>' +
+                              '<button type="button" data-action="cancel-edit-note" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg cursor-pointer">Cancel</button>' +
+                          '</div>' +
+                      '</div>'
+                    : '<p data-action="edit-note-dblclick" data-id="' + escapeHTML(note.id) + '" class="text-sm leading-relaxed whitespace-pre-wrap break-words ' + (note.strikethrough ? 'line-through text-slate-400' : 'text-slate-800') + '">' + escapeHTML(note.text) + '</p>';
+
+                var actionsHtml = !isEditing
+                    ? '<div class="flex items-center gap-1 shrink-0">' +
+                          '<button type="button" data-action="toggle-strike" data-id="' + escapeHTML(note.id) + '" title="' + (note.strikethrough ? 'Remove strikethrough' : 'Strikethrough note') + '" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"><i data-lucide="strikethrough" class="w-4 h-4"></i></button>' +
+                          '<button type="button" data-action="start-edit-note" data-id="' + escapeHTML(note.id) + '" title="Edit note" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition cursor-pointer"><i data-lucide="pencil" class="w-4 h-4"></i></button>' +
+                          '<button type="button" data-action="toggle-archive-note" data-id="' + escapeHTML(note.id) + '" title="' + (note.archived ? 'Restore to active notes' : 'Archive note') + '" class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition cursor-pointer"><i data-lucide="' + (note.archived ? 'archive-restore' : 'archive') + '" class="w-4 h-4"></i></button>' +
+                          '<button type="button" data-action="delete-note" data-id="' + escapeHTML(note.id) + '" title="Delete note" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"><i data-lucide="trash-2" class="w-4 h-4"></i></button>' +
+                      '</div>'
+                    : '';
+
+                return '<div class="bg-white border ' + (note.archived ? 'border-slate-200/70 bg-slate-50/60' : 'border-slate-200') + ' rounded-2xl p-4 shadow-2xs transition note-enter">' +
+                    '<div class="flex items-start justify-between gap-3">' +
+                        '<div class="flex items-start gap-3 flex-1 min-w-0">' +
+                            '<button type="button" data-action="toggle-strike" data-id="' + escapeHTML(note.id) + '" title="' + (note.strikethrough ? 'Unmark resolved' : 'Strikethrough / Mark resolved') + '" class="mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition cursor-pointer shrink-0 ' + (note.strikethrough ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 hover:border-brand-500 bg-white') + '">' +
+                                (note.strikethrough ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : '') +
+                            '</button>' +
+                            '<div class="flex-1 min-w-0">' +
+                                '<div class="flex flex-wrap items-center gap-2 mb-1.5">' +
+                                    '<span class="px-2 py-0.5 rounded-md text-[11px] border ' + tagStyle + '">' + escapeHTML(note.tag || 'General') + '</span>' +
+                                    (note.archived ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-200/70 text-slate-600">Archived</span>' : '') +
+                                    '<span class="text-[11px] text-slate-400" title="' + formatFullTimestamp(note.createdAt) + '">' + formatFullTimestamp(note.createdAt) + ' (' + formatRelativeTime(note.createdAt) + ')</span>' +
+                                '</div>' +
+                                bodyHtml +
+                            '</div>' +
+                        '</div>' +
+                        actionsHtml +
+                    '</div>' +
+                '</div>';
+            }
+
+            function navigateHome() {
+                state.currentView = 'HOME';
+                state.selectedCustomerId = null;
+                state.editingNoteId = null;
+                renderApp();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            function openCustomerPage(customerId) {
+                state.currentView = 'CUSTOMER_DETAIL';
+                state.selectedCustomerId = customerId;
+                state.noteFilter = 'ACTIVE';
+                state.selectedTag = 'General';
+                state.editingNoteId = null;
+                renderApp();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            function startTodoRevertTicker() {
+                if (todoRevertTimerInterval) return;
+                todoRevertTimerInterval = setInterval(function () {
+                    var now = Date.now();
+                    var beforeCount = state.recentlyCompletedTodos.length;
+                    state.recentlyCompletedTodos = state.recentlyCompletedTodos.filter(function (entry) {
+                        return entry.expiresAt > now;
+                    });
+
+                    if (state.recentlyCompletedTodos.length === 0) {
+                        clearInterval(todoRevertTimerInterval);
+                        todoRevertTimerInterval = null;
+                        if (beforeCount > 0 && state.currentView === 'HOME') {
+                            renderTodoSectionOnly();
+                        }
+                        return;
+                    }
+
+                    state.recentlyCompletedTodos.forEach(function (entry) {
+                        var remaining = Math.max(1, Math.ceil((entry.expiresAt - now) / 1000));
+                        document.querySelectorAll('[data-todo-countdown="' + entry.item.id + '"]').forEach(function (el) {
+                            el.textContent = String(remaining);
+                        });
+                    });
+                }, 1000);
+            }
+
+            function handleAddTodo() {
+                var input = document.getElementById('new-todo-input');
+                if (!input) return;
+                var text = input.value.trim();
+                if (!text) return;
+
+                var newTodo = {
+                    id: generateId('todo'),
+                    text: text,
+                    createdAt: Date.now()
+                };
+
+                state.todos.unshift(newTodo);
+                input.value = '';
+                renderTodoSectionOnly();
+                syncTodoDoc(newTodo);
+
+                var refreshed = document.getElementById('new-todo-input');
+                if (refreshed) refreshed.focus();
+            }
+
+            function completeTodo(todoId) {
+                var idx = state.todos.findIndex(function (t) { return t.id === todoId; });
+                if (idx === -1) return;
+
+                var removedItem = state.todos.splice(idx, 1)[0];
+                var expiresAt = Date.now() + REVERT_WINDOW_MS;
+
+                state.recentlyCompletedTodos = state.recentlyCompletedTodos
+                    .filter(function (e) { return e.item.id !== todoId; })
+                    .slice(0, 9);
+                state.recentlyCompletedTodos.unshift({
+                    item: removedItem,
+                    index: idx,
+                    expiresAt: expiresAt
+                });
+
+                startTodoRevertTicker();
+                renderTodoSectionOnly();
+                deleteTodoDoc(todoId);
+            }
+
+            function revertTodo(todoId) {
+                var entryIdx = state.recentlyCompletedTodos.findIndex(function (e) { return e.item.id === todoId; });
+                if (entryIdx === -1) {
+                    showToast('30-second revert window has expired.');
+                    return;
+                }
+
+                var entry = state.recentlyCompletedTodos.splice(entryIdx, 1)[0];
+                if (state.todos.some(function (t) { return t.id === entry.item.id; })) return;
+
+                var insertAt = Math.min(entry.index, state.todos.length);
+                state.todos.splice(insertAt, 0, entry.item);
+
+                if (state.currentView === 'HOME') {
+                    renderTodoSectionOnly();
+                }
+                syncTodoDoc(entry.item);
+                showToast('Restored "' + entry.item.text + '"');
+            }
+
+            function openAddCustomerModal(defaultAssignee) {
+                var modal = document.getElementById('add-customer-modal');
+                var select = document.getElementById('cust-assignee');
+                if (select && ASSIGNEES.indexOf(defaultAssignee) !== -1) {
+                    select.value = defaultAssignee;
+                }
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(function () {
+                    var el = document.getElementById('cust-name');
+                    if (el) el.focus();
+                }, 40);
+            }
+
+            function closeAddCustomerModal() {
+                var modal = document.getElementById('add-customer-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                var form = document.getElementById('add-customer-form');
+                if (form) form.reset();
+            }
+
+            function handleAddCustomer(event) {
+                event.preventDefault();
+                var assignee = document.getElementById('cust-assignee').value;
+                var name = document.getElementById('cust-name').value.trim();
+                var company = document.getElementById('cust-company').value.trim();
+                var email = document.getElementById('cust-email').value.trim();
+                var status = document.getElementById('cust-status').value;
+
+                if (!name) return;
+
+                var now = Date.now();
+                var newEntry = {
+                    id: generateId('cust'),
+                    name: name,
+                    company: company,
+                    email: email,
+                    role: '',
+                    assignee: ASSIGNEES.indexOf(assignee) !== -1 ? assignee : 'Customers',
+                    status: status,
+                    createdAt: now,
+                    updatedAt: now,
+                    notes: []
+                };
+
+                state.customers.unshift(newEntry);
+                closeAddCustomerModal();
+                openCustomerPage(newEntry.id);
+                syncCustomerDoc(newEntry, true);
+                showToast('Added ' + name);
+            }
+
+            function splitCSVRow(line) {
+                var cols = [];
+                var current = '';
+                var inQuotes = false;
+
+                for (var i = 0; i < line.length; i++) {
+                    var ch = line[i];
+                    if (ch === '"') {
+                        if (inQuotes && line[i + 1] === '"') {
+                            current += '"';
+                            i++;
+                        } else {
+                            inQuotes = !inQuotes;
+                        }
+                    } else if (ch === ',' && !inQuotes) {
+                        cols.push(current.trim());
+                        current = '';
+                    } else {
+                        current += ch;
+                    }
+                }
+                cols.push(current.trim());
+                return cols;
+            }
+
+            function parseImportLines(rawText, defaultAssignee) {
+                var lines = (rawText || '')
+                    .split(/\r?\n/)
+                    .map(function (l) { return l.trim(); })
+                    .filter(Boolean);
+
+                var parsed = [];
+                lines.forEach(function (line, idx) {
+                    var parts = splitCSVRow(line);
+                    if (!parts[0]) return;
+                    if (idx === 0 && parts[0].toLowerCase() === 'name') return;
+
+                    var name = parts[0];
+                    var company = parts[1] || '';
+                    var email = parts[2] || '';
+                    var role = parts[3] || '';
+                    var rawSection = (parts[4] || '').toLowerCase();
+                    var initialNote = parts.slice(5).join(', ').trim();
+
+                    var assignee = defaultAssignee;
+                    if (rawSection.indexOf('brand') !== -1) assignee = 'Brands';
+                    else if (rawSection.indexOf('cust') !== -1) assignee = 'Customers';
+
+                    var now = Date.now() + idx;
+                    var notes = initialNote ? [{
+                        id: generateId('note'),
+                        text: initialNote,
+                        tag: 'General',
+                        strikethrough: false,
+                        archived: false,
+                        createdAt: now,
+                        updatedAt: now
+                    }] : [];
+
+                    parsed.push({
+                        id: generateId('cust'),
+                        name: name,
+                        company: company,
+                        email: email,
+                        role: role,
+                        assignee: assignee,
+                        status: 'Active',
+                        createdAt: now,
+                        updatedAt: now,
+                        notes: notes
+                    });
+                });
+                return parsed;
+            }
+
+            function openImportModal() {
+                var modal = document.getElementById('import-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                updateImportPreview();
+            }
+
+            function closeImportModal() {
+                var modal = document.getElementById('import-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+
+            function updateImportPreview() {
+                var textarea = document.getElementById('import-textarea');
+                var select = document.getElementById('import-default-assignee');
+                var raw = textarea ? textarea.value : '';
+                var defaultAssignee = select ? select.value : 'Customers';
+                var entries = parseImportLines(raw, defaultAssignee);
+                var label = document.getElementById('import-preview-count');
+                if (label) {
+                    var custCount = entries.filter(function (e) { return e.assignee === 'Customers'; }).length;
+                    var brandCount = entries.filter(function (e) { return e.assignee === 'Brands'; }).length;
+                    label.textContent = entries.length === 0
+                        ? '0 entries ready to import'
+                        : entries.length + ' ready (' + custCount + ' Customers, ' + brandCount + ' Brands)';
+                }
+            }
+
+            function handleAddNote() {
+                var customer = getSelectedCustomer();
+                var input = document.getElementById('note-composer-input');
+                if (!customer || !input) return;
+
+                var text = input.value.trim();
+                if (!text) return;
+
+                var now = Date.now();
+                var newNote = {
+                    id: generateId('note'),
+                    text: text,
+                    tag: state.selectedTag || 'General',
+                    strikethrough: false,
+                    archived: false,
+                    createdAt: now,
+                    updatedAt: now
+                };
+
+                customer.notes = [newNote].concat(customer.notes || []);
+                if (state.noteFilter === 'ARCHIVED') state.noteFilter = 'ACTIVE';
+
+                input.value = '';
+                renderApp();
+                syncCustomerDoc(customer, true);
+                var refreshed = document.getElementById('note-composer-input');
+                if (refreshed) refreshed.focus();
+            }
+
+            function saveEditedNote(noteId) {
+                var customer = getSelectedCustomer();
+                var area = document.getElementById('edit-note-textarea-' + noteId);
+                if (!customer || !area) return;
+
+                var updatedText = area.value.trim();
+                if (!updatedText) return;
+
+                var note = (customer.notes || []).find(function (n) { return n.id === noteId; });
+                if (note) {
+                    note.text = updatedText;
+                    note.updatedAt = Date.now();
+                }
+                state.editingNoteId = null;
+                renderApp();
+                syncCustomerDoc(customer, true);
+            }
+
+            function confirmDeleteCustomer(customerId) {
+                var customer = state.customers.find(function (c) { return c.id === customerId; });
+                if (!customer) return;
+
+                var modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = 'Delete "' + customer.name + '"?';
+                document.getElementById('confirm-message').textContent =
+                    'This will permanently remove this account and all of its notes for everyone.';
+
+                var btn = document.getElementById('confirm-action-btn');
+                btn.onclick = function () {
+                    state.customers = state.customers.filter(function (c) { return c.id !== customerId; });
+                    if (state.selectedCustomerId === customerId) {
+                        state.currentView = 'HOME';
+                        state.selectedCustomerId = null;
+                    }
+                    closeConfirmModal();
+                    renderApp();
+                    deleteCustomerDoc(customerId);
+                    showToast('Deleted "' + customer.name + '"');
+                };
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            function closeConfirmModal() {
+                var modal = document.getElementById('confirm-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+
+            function showToast(message, undoCallback, durationMs, actionLabel) {
+                if (durationMs === undefined) durationMs = 4000;
+                if (actionLabel === undefined) actionLabel = 'Undo';
+                var container = document.getElementById('toast-container');
+                if (!container) return;
+
+                var toast = document.createElement('div');
+                toast.className = 'pointer-events-auto flex items-center gap-3 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg border border-slate-800';
+                toast.innerHTML = '<span>' + escapeHTML(message) + '</span>';
+
+                if (typeof undoCallback === 'function') {
+                    var undoBtn = document.createElement('button');
+                    undoBtn.type = 'button';
+                    undoBtn.textContent = actionLabel;
+                    undoBtn.className = 'text-brand-300 hover:text-white font-bold underline cursor-pointer';
+                    undoBtn.onclick = function () {
+                        undoCallback();
+                        toast.remove();
+                    };
+                    toast.appendChild(undoBtn);
+                }
+
+                container.appendChild(toast);
+                setTimeout(function () { toast.remove(); }, durationMs);
+            }
+
+            document.addEventListener('click', function (event) {
+                var target = event.target.closest('[data-action]');
+                if (!target) return;
+
+                var action = target.dataset.action;
+                var id = target.dataset.id;
+                var value = target.dataset.value;
+                var assignee = target.dataset.assignee;
+                var tag = target.dataset.tag;
+
+                switch (action) {
+                    case 'navigate-home':
+                        navigateHome();
+                        break;
+                    case 'open-customer':
+                        openCustomerPage(id);
+                        break;
+                    case 'open-add-modal':
+                        openAddCustomerModal(assignee || 'Customers');
+                        break;
+                    case 'close-add-modal':
+                        closeAddCustomerModal();
+                        break;
+                    case 'open-import-modal':
+                        openImportModal();
+                        break;
+                    case 'close-import-modal':
+                        closeImportModal();
+                        break;
+                    case 'close-confirm-modal':
+                        closeConfirmModal();
+                        break;
+                    case 'fill-import-sample': {
+                        var textarea = document.getElementById('import-textarea');
+                        if (textarea) {
+                            textarea.value = [
+                                'Name, Company, Email, Role, Section, Initial Note',
+                                'Jordan Taylor, Summit Supply Co., jordan@summitsupply.com, Buyer, Customers, Waiting on Q2 bulk pricing',
+                                'Apex Goods, Dock 2 Pickup, logistics@apexgoods.com, Brand, Brands, Pickup scheduled Friday 11:00 AM'
+                            ].join('\n');
+                            updateImportPreview();
+                        }
+                        break;
+                    }
+                    case 'clear-search':
+                        state.searchQuery = '';
+                        renderApp();
+                        break;
+                    case 'filter-assignee':
+                        state.assigneeFilter = value;
+                        renderApp();
+                        break;
+                    case 'filter-status':
+                        state.statusFilter = value;
+                        renderApp();
+                        break;
+                    case 'reset-filters':
+                        state.searchQuery = '';
+                        state.assigneeFilter = 'ALL';
+                        state.statusFilter = 'ALL';
+                        renderApp();
+                        break;
+                    case 'delete-customer':
+                        event.stopPropagation();
+                        confirmDeleteCustomer(id);
+                        break;
+                    case 'revert-todo':
+                        revertTodo(id);
+                        break;
+                    case 'select-tag': {
+                        state.selectedTag = tag;
+                        var composer = document.getElementById('note-composer-input');
+                        var currentText = composer ? composer.value : '';
+                        renderApp();
+                        var nextInput = document.getElementById('note-composer-input');
+                        if (nextInput) {
+                            nextInput.value = currentText;
+                            nextInput.focus();
+                        }
+                        break;
+                    }
+                    case 'filter-notes':
+                        state.noteFilter = value;
+                        renderApp();
+                        break;
+                    case 'archive-all-struck': {
+                        var cust = getSelectedCustomer();
+                        if (!cust) break;
+                        var count = 0;
+                        (cust.notes || []).forEach(function (n) {
+                            if (!n.archived && n.strikethrough) {
+                                n.archived = true;
+                                n.updatedAt = Date.now();
+                                count++;
+                            }
+                        });
+                        if (count > 0) {
+                            renderApp();
+                            syncCustomerDoc(cust, true);
+                            showToast('Archived ' + count + ' resolved ' + (count === 1 ? 'note' : 'notes'));
+                        }
+                        break;
+                    }
+                    case 'toggle-strike': {
+                        var c1 = getSelectedCustomer();
+                        var n1 = ((c1 && c1.notes) || []).find(function (n) { return n.id === id; });
+                        if (!n1) break;
+                        n1.strikethrough = !n1.strikethrough;
+                        n1.updatedAt = Date.now();
+                        renderApp();
+                        syncCustomerDoc(c1, true);
+                        break;
+                    }
+                    case 'toggle-archive-note': {
+                        var c2 = getSelectedCustomer();
+                        var n2 = ((c2 && c2.notes) || []).find(function (n) { return n.id === id; });
+                        if (!n2) break;
+                        n2.archived = !n2.archived;
+                        n2.updatedAt = Date.now();
+                        renderApp();
+                        syncCustomerDoc(c2, true);
+                        showToast(n2.archived ? 'Note archived' : 'Note restored to active');
+                        break;
+                    }
+                    case 'delete-note': {
+                        var c3 = getSelectedCustomer();
+                        if (!c3) break;
+                        var idx = (c3.notes || []).findIndex(function (n) { return n.id === id; });
+                        if (idx === -1) break;
+                        var deletedNote = c3.notes.splice(idx, 1)[0];
+                        renderApp();
+                        syncCustomerDoc(c3, true);
+                        showToast('Note deleted', function () {
+                            var targetCust = state.customers.find(function (c) { return c.id === c3.id; });
+                            if (!targetCust) return;
+                            targetCust.notes.splice(Math.min(idx, targetCust.notes.length), 0, deletedNote);
+                            renderApp();
+                            syncCustomerDoc(targetCust, true);
+                        });
+                        break;
+                    }
+                    case 'start-edit-note': {
+                        state.editingNoteId = id;
+                        renderApp();
+                        var area = document.getElementById('edit-note-textarea-' + id);
+                        if (area) {
+                            area.focus();
+                            area.setSelectionRange(area.value.length, area.value.length);
+                        }
+                        break;
+                    }
+                    case 'save-edit-note':
+                        saveEditedNote(id);
+                        break;
+                    case 'cancel-edit-note':
+                        state.editingNoteId = null;
+                        renderApp();
+                        break;
+                }
+            });
+
+            document.addEventListener('dblclick', function (event) {
+                var target = event.target.closest('[data-action="edit-note-dblclick"]');
+                if (!target) return;
+                var noteId = target.dataset.id;
+                state.editingNoteId = noteId;
+                renderApp();
+                var area = document.getElementById('edit-note-textarea-' + noteId);
+                if (area) {
+                    area.focus();
+                    area.setSelectionRange(area.value.length, area.value.length);
+                }
+            });
+
+            document.addEventListener('input', function (event) {
+                if (event.target.id === 'home-search-input') {
+                    state.searchQuery = event.target.value;
+                    renderApp();
+                } else if (event.target.id === 'import-textarea') {
+                    updateImportPreview();
+                }
+            });
+
+            document.addEventListener('change', function (event) {
+                var target = event.target;
+                if (target.id === 'import-default-assignee') {
+                    updateImportPreview();
+                    return;
+                }
+                if (target.id === 'import-file-input') {
+                    var file = target.files && target.files[0];
+                    if (!file) return;
+                    var reader = new FileReader();
+                    reader.onload = function (e) {
+                        var textarea = document.getElementById('import-textarea');
+                        if (textarea) {
+                            textarea.value = String((e.target && e.target.result) || '');
+                            updateImportPreview();
+                        }
+                    };
+                    reader.readAsText(file);
+                    return;
+                }
+
+                var action = target.dataset.action;
+                var id = target.dataset.id;
+                if (action === 'complete-todo') {
+                    completeTodo(id);
+                } else if (action === 'change-assignee') {
+                    var c1 = state.customers.find(function (c) { return c.id === id; });
+                    if (!c1) return;
+                    c1.assignee = target.value;
+                    renderApp();
+                    syncCustomerDoc(c1, true);
+                    showToast('Moved to ' + target.value);
+                } else if (action === 'change-status') {
+                    var c2 = state.customers.find(function (c) { return c.id === id; });
+                    if (!c2) return;
+                    c2.status = target.value;
+                    renderApp();
+                    syncCustomerDoc(c2, true);
+                    showToast('Status updated to ' + target.value);
+                }
+            });
+
+            document.addEventListener('submit', function (event) {
+                var formId = event.target.id;
+                if (formId === 'add-customer-form') {
+                    handleAddCustomer(event);
+                } else if (formId === 'add-todo-form') {
+                    event.preventDefault();
+                    handleAddTodo();
+                } else if (formId === 'add-note-form') {
+                    event.preventDefault();
+                    handleAddNote();
+                } else if (formId === 'import-form') {
+                    event.preventDefault();
+                    var textarea = document.getElementById('import-textarea');
+                    var select = document.getElementById('import-default-assignee');
+                    var raw = textarea ? textarea.value : '';
+                    var defaultAssignee = select ? select.value : 'Customers';
+                    var entries = parseImportLines(raw, defaultAssignee);
+
+                    if (entries.length === 0) {
+                        showToast('Please paste at least one valid row.');
+                        return;
+                    }
+
+                    state.customers = entries.concat(state.customers);
+                    sortCustomersByRecentActivity();
+                    if (textarea) textarea.value = '';
+                    closeImportModal();
+                    renderApp();
+                    syncMultipleCustomerDocs(entries);
+                    showToast('Imported ' + entries.length + ' ' + (entries.length === 1 ? 'entry' : 'entries'));
+                }
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.target.id === 'note-composer-input' && event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    handleAddNote();
+                    return;
+                }
+                if (event.target.dataset && event.target.dataset.noteId) {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault();
+                        saveEditedNote(event.target.dataset.noteId);
+                    } else if (event.key === 'Escape') {
+                        state.editingNoteId = null;
+                        renderApp();
+                    }
+                    return;
+                }
+                if (event.key === 'Escape') {
+                    closeAddCustomerModal();
+                    closeImportModal();
+                    closeConfirmModal();
+                }
+            });
+
+            window.addEventListener('beforeunload', function () {
+                if (typeof unsubscribeCustomers === 'function') unsubscribeCustomers();
+                if (typeof unsubscribeTodos === 'function') unsubscribeTodos();
+                if (todoRevertTimerInterval) clearInterval(todoRevertTimerInterval);
+            });
+
+            renderApp();
+            initRealtimeSync();
+        })();
+    </script>
+</body>
+</html>

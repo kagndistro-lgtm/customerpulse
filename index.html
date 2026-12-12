@@ -34,10 +34,6 @@
     </script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Firebase Compat SDKs (Avoids <script type="module"> bundler conflicts) -->
-    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
     <style>
         ::-webkit-scrollbar {
             width: 6px;
@@ -80,10 +76,17 @@
             <!-- Real-time Sync Status Pill -->
             <span id="sync-status-pill" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200/80">
                 <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span id="sync-status-text">Connecting...</span>
+                <span id="sync-status-text">Connecting to Cloudflare...</span>
             </span>
         </div>
     </header>
+
+    <!-- KV Setup Banner (Shown only if PULSE_KV binding is missing) -->
+    <div id="kv-setup-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-3 text-xs sm:text-sm text-amber-900">
+        <div class="max-w-6xl mx-auto">
+            <strong class="font-semibold">Cloudflare KV binding missing:</strong> In Cloudflare Dashboard &rarr; your Pages project &rarr; <strong>Settings &rarr; Bindings &rarr; Add &rarr; KV namespace</strong>, bind a KV namespace with Variable name <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono text-xs">PULSE_KV</code> and redeploy.
+        </div>
+    </div>
 
     <!-- Main App Container -->
     <main id="app-root" class="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-5 overflow-x-hidden"></main>
@@ -220,10 +223,11 @@
     <!-- Floating Toast Notification -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- Application Logic (Standard Script for Bundle Compatibility) -->
+    <!-- Application Logic (Cloudflare Pages Functions + Workers KV Sync) -->
     <script>
         (function () {
-            var appId = typeof __app_id !== 'undefined' ? __app_id : 'customer-pulse-shared';
+            var SYNC_ENDPOINT = '/api/sync';
+            var POLL_INTERVAL_MS = 3000;
             var ASSIGNEES = ['Customers', 'Brands'];
             var REVERT_WINDOW_MS = 30000;
 
@@ -269,14 +273,11 @@
                 }
             };
 
-            var db = null;
-            var auth = null;
-            var currentUser = null;
-            var customersColRef = null;
-            var todosColRef = null;
-            var unsubscribeCustomers = null;
-            var unsubscribeTodos = null;
+            var pollTimerInterval = null;
             var todoRevertTimerInterval = null;
+            var isSaving = false;
+            var pendingSave = false;
+            var lastRemoteUpdatedAt = 0;
 
             var state = {
                 currentView: 'HOME',
@@ -373,238 +374,137 @@
                     dot.classList.add('bg-emerald-500');
                 } else if (mode === 'saving') {
                     dot.classList.add('bg-brand-500', 'animate-ping');
+                } else if (mode === 'error') {
+                    dot.classList.add('bg-rose-500');
                 } else {
-                    dot.classList.add('bg-amber-400');
+                    dot.classList.add('bg-amber-400', 'animate-pulse');
                 }
             }
 
-            function loadLocalFallback() {
-                try {
-                    var raw = localStorage.getItem('customer_pulse_fallback_v1');
-                    if (raw) {
-                        var parsed = JSON.parse(raw);
-                        if (Array.isArray(parsed)) {
-                            state.customers = parsed;
+            /* ============================================================================
+               CLOUDFLARE KV REAL-TIME SYNC (PULL & PUSH)
+               ============================================================================ */
+            function pullFromCloud(isInitial) {
+                if (isSaving) return;
+
+                fetch(SYNC_ENDPOINT, { cache: 'no-store' })
+                    .then(function (res) {
+                        return res.json().then(function (data) {
+                            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
+                        var banner = document.getElementById('kv-setup-banner');
+                        if (banner) banner.classList.add('hidden');
+
+                        var remoteTs = Number(data.updatedAt || 0);
+                        if (isInitial || remoteTs > lastRemoteUpdatedAt) {
+                            lastRemoteUpdatedAt = remoteTs;
+                            state.customers = (Array.isArray(data.customers) ? data.customers : []).map(function (item) {
+                                return Object.assign({}, item, {
+                                    assignee: ASSIGNEES.indexOf(item.assignee) !== -1 ? item.assignee : 'Customers',
+                                    notes: Array.isArray(item.notes) ? item.notes : []
+                                });
+                            });
                             sortCustomersByRecentActivity();
-                        }
-                    }
-                    var rawTodos = localStorage.getItem('customer_pulse_todos_v1');
-                    if (rawTodos) {
-                        var parsedTodos = JSON.parse(rawTodos);
-                        if (Array.isArray(parsedTodos)) {
-                            state.todos = parsedTodos.sort(function (a, b) {
+
+                            state.todos = (Array.isArray(data.todos) ? data.todos : []).sort(function (a, b) {
                                 return (b.createdAt || 0) - (a.createdAt || 0);
                             });
+
+                            if (state.currentView === 'CUSTOMER_DETAIL' && state.selectedCustomerId) {
+                                var stillExists = state.customers.some(function (c) {
+                                    return c.id === state.selectedCustomerId;
+                                });
+                                if (!stillExists) {
+                                    state.currentView = 'HOME';
+                                    state.selectedCustomerId = null;
+                                }
+                            }
+
+                            renderApp();
                         }
-                    }
-                } catch (e) {
-                    console.warn('Local fallback read failed:', e);
-                }
+
+                        setSyncStatus('live', 'Live team sync');
+                    })
+                    .catch(function (err) {
+                        console.error('Cloudflare sync pull error:', err);
+                        setSyncStatus('error', 'KV binding / network error');
+                        var banner = document.getElementById('kv-setup-banner');
+                        if (banner && String(err.message).indexOf('PULSE_KV') !== -1) {
+                            banner.classList.remove('hidden');
+                        }
+                    });
             }
 
-            function saveLocalFallback() {
-                try {
-                    localStorage.setItem('customer_pulse_fallback_v1', JSON.stringify(state.customers));
-                    localStorage.setItem('customer_pulse_todos_v1', JSON.stringify(state.todos));
-                } catch (e) {
-                    console.warn('Local fallback write failed:', e);
+            function pushToCloud() {
+                if (isSaving) {
+                    pendingSave = true;
+                    return;
                 }
+
+                isSaving = true;
+                pendingSave = false;
+                setSyncStatus('saving', 'Syncing...');
+
+                fetch(SYNC_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        customers: state.customers,
+                        todos: state.todos
+                    })
+                })
+                    .then(function (res) {
+                        return res.json().then(function (data) {
+                            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
+                        if (data && data.updatedAt) {
+                            lastRemoteUpdatedAt = Number(data.updatedAt);
+                        }
+                        setSyncStatus('live', 'Live team sync');
+                    })
+                    .catch(function (err) {
+                        console.error('Cloudflare sync push error:', err);
+                        setSyncStatus('error', 'Sync failed');
+                        showToast('Could not save to Cloudflare: ' + err.message);
+                    })
+                    .finally(function () {
+                        isSaving = false;
+                        if (pendingSave) {
+                            pushToCloud();
+                        }
+                    });
             }
 
             function initRealtimeSync() {
                 try {
-                    if (
-                        typeof __firebase_config === 'undefined' ||
-                        !__firebase_config ||
-                        typeof window.firebase === 'undefined'
-                    ) {
-                        loadLocalFallback();
-                        setSyncStatus('offline', 'Offline mode (local storage)');
-                        renderApp();
-                        return;
+                    localStorage.removeItem('customer_pulse_fallback_v1');
+                    localStorage.removeItem('customer_pulse_todos_v1');
+                } catch (e) {}
+
+                pullFromCloud(true);
+
+                pollTimerInterval = setInterval(function () {
+                    if (!document.hidden) {
+                        pullFromCloud(false);
                     }
+                }, POLL_INTERVAL_MS);
 
-                    var firebaseConfig = typeof __firebase_config === 'string'
-                        ? JSON.parse(__firebase_config)
-                        : __firebase_config;
-
-                    var app = window.firebase.apps.length
-                        ? window.firebase.app()
-                        : window.firebase.initializeApp(firebaseConfig);
-
-                    auth = app.auth();
-                    db = app.firestore();
-
-                    var authPromise = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
-                        ? auth.signInWithCustomToken(__initial_auth_token)
-                        : auth.signInAnonymously();
-
-                    authPromise.then(function (cred) {
-                        currentUser = (cred && cred.user) || auth.currentUser;
-
-                        customersColRef = db.collection('artifacts').doc(appId)
-                            .collection('public').doc('data').collection('customers');
-                        todosColRef = db.collection('artifacts').doc(appId)
-                            .collection('public').doc('data').collection('todos');
-
-                        unsubscribeCustomers = customersColRef.onSnapshot(
-                            function (snapshot) {
-                                var remoteList = [];
-                                snapshot.forEach(function (docSnap) {
-                                    var data = docSnap.data();
-                                    remoteList.push(Object.assign({}, data, {
-                                        id: docSnap.id,
-                                        assignee: ASSIGNEES.indexOf(data.assignee) !== -1 ? data.assignee : 'Customers',
-                                        notes: Array.isArray(data.notes) ? data.notes : []
-                                    }));
-                                });
-
-                                state.customers = remoteList;
-                                sortCustomersByRecentActivity();
-                                saveLocalFallback();
-
-                                if (state.currentView === 'CUSTOMER_DETAIL' && state.selectedCustomerId) {
-                                    var stillExists = state.customers.some(function (c) {
-                                        return c.id === state.selectedCustomerId;
-                                    });
-                                    if (!stillExists) {
-                                        state.currentView = 'HOME';
-                                        state.selectedCustomerId = null;
-                                    }
-                                }
-
-                                setSyncStatus('live', 'Live team sync');
-                                renderApp();
-                            },
-                            function (error) {
-                                console.error('Firestore snapshot error:', error);
-                                setSyncStatus('offline', 'Sync error — retrying');
-                            }
-                        );
-
-                        unsubscribeTodos = todosColRef.onSnapshot(
-                            function (snapshot) {
-                                var remoteTodos = [];
-                                snapshot.forEach(function (docSnap) {
-                                    var data = docSnap.data();
-                                    remoteTodos.push(Object.assign({}, data, { id: docSnap.id }));
-                                });
-                                remoteTodos.sort(function (a, b) {
-                                    return (b.createdAt || 0) - (a.createdAt || 0);
-                                });
-                                state.todos = remoteTodos;
-                                saveLocalFallback();
-                                if (state.currentView === 'HOME') {
-                                    renderTodoSectionOnly();
-                                }
-                            },
-                            function (error) {
-                                console.error('Todos snapshot error:', error);
-                            }
-                        );
-                    }).catch(function (err) {
-                        console.error('Firebase auth failed:', err);
-                        loadLocalFallback();
-                        setSyncStatus('offline', 'Offline mode');
-                        renderApp();
-                    });
-                } catch (err) {
-                    console.error('Firebase init failed:', err);
-                    loadLocalFallback();
-                    setSyncStatus('offline', 'Offline mode');
-                    renderApp();
-                }
-            }
-
-            function syncCustomerDoc(customer, bumpUpdatedAt) {
-                if (bumpUpdatedAt === undefined) bumpUpdatedAt = true;
-                if (!customer) return;
-                if (bumpUpdatedAt) customer.updatedAt = Date.now();
-                sortCustomersByRecentActivity();
-                saveLocalFallback();
-
-                if (!db || !customersColRef || !currentUser) return;
-
-                setSyncStatus('saving', 'Syncing...');
-                customersColRef.doc(customer.id).set({
-                    id: customer.id,
-                    name: customer.name || '',
-                    company: customer.company || '',
-                    email: customer.email || '',
-                    role: customer.role || '',
-                    assignee: ASSIGNEES.indexOf(customer.assignee) !== -1 ? customer.assignee : 'Customers',
-                    status: customer.status || 'Active',
-                    createdAt: customer.createdAt || Date.now(),
-                    updatedAt: customer.updatedAt || Date.now(),
-                    notes: Array.isArray(customer.notes) ? customer.notes : []
-                }).then(function () {
-                    setSyncStatus('live', 'Live team sync');
-                }).catch(function (err) {
-                    console.error('Failed to sync customer:', err);
-                    setSyncStatus('offline', 'Sync failed');
-                    showToast('Could not sync to cloud. Check connection.');
+                document.addEventListener('visibilitychange', function () {
+                    if (!document.hidden) {
+                        pullFromCloud(false);
+                    }
                 });
             }
 
-            function deleteCustomerDoc(customerId) {
-                saveLocalFallback();
-                if (!db || !customersColRef || !currentUser) return;
-                setSyncStatus('saving', 'Syncing...');
-                customersColRef.doc(customerId).delete().then(function () {
-                    setSyncStatus('live', 'Live team sync');
-                }).catch(function (err) {
-                    console.error('Failed to delete customer:', err);
-                    showToast('Could not delete from cloud.');
-                });
-            }
-
-            function syncTodoDoc(todo) {
-                saveLocalFallback();
-                if (!db || !todosColRef || !currentUser || !todo) return;
-                setSyncStatus('saving', 'Syncing...');
-                todosColRef.doc(todo.id).set({
-                    id: todo.id,
-                    text: todo.text || '',
-                    createdAt: todo.createdAt || Date.now()
-                }).then(function () {
-                    setSyncStatus('live', 'Live team sync');
-                }).catch(function (err) {
-                    console.error('Failed to sync todo:', err);
-                    setSyncStatus('offline', 'Sync failed');
-                });
-            }
-
-            function deleteTodoDoc(todoId) {
-                saveLocalFallback();
-                if (!db || !todosColRef || !currentUser) return;
-                setSyncStatus('saving', 'Syncing...');
-                todosColRef.doc(todoId).delete().then(function () {
-                    setSyncStatus('live', 'Live team sync');
-                }).catch(function (err) {
-                    console.error('Failed to delete todo:', err);
-                });
-            }
-
-            function syncMultipleCustomerDocs(newEntries) {
-                sortCustomersByRecentActivity();
-                saveLocalFallback();
-
-                if (!db || !customersColRef || !currentUser) return;
-
-                setSyncStatus('saving', 'Syncing import...');
-                var batch = db.batch();
-                newEntries.forEach(function (entry) {
-                    batch.set(customersColRef.doc(entry.id), entry);
-                });
-                batch.commit().then(function () {
-                    setSyncStatus('live', 'Live team sync');
-                }).catch(function (err) {
-                    console.error('Batch import sync failed:', err);
-                    setSyncStatus('offline', 'Sync failed');
-                    showToast('Cloud sync failed for bulk import.');
-                });
-            }
-
+            /* ============================================================================
+               VIEW ROUTER (PRESERVES ACTIVE INPUT DRAFTS ACROSS LIVE POLLING)
+               ============================================================================ */
             function captureActiveDraft() {
                 var active = document.activeElement;
                 if (!active || !active.id) return null;
@@ -1049,6 +949,9 @@
                 '</div>';
             }
 
+            /* ============================================================================
+               NAVIGATION & STATE ACTIONS
+               ============================================================================ */
             function navigateHome() {
                 state.currentView = 'HOME';
                 state.selectedCustomerId = null;
@@ -1109,7 +1012,7 @@
                 state.todos.unshift(newTodo);
                 input.value = '';
                 renderTodoSectionOnly();
-                syncTodoDoc(newTodo);
+                pushToCloud();
 
                 var refreshed = document.getElementById('new-todo-input');
                 if (refreshed) refreshed.focus();
@@ -1133,7 +1036,7 @@
 
                 startTodoRevertTicker();
                 renderTodoSectionOnly();
-                deleteTodoDoc(todoId);
+                pushToCloud();
             }
 
             function revertTodo(todoId) {
@@ -1152,7 +1055,7 @@
                 if (state.currentView === 'HOME') {
                     renderTodoSectionOnly();
                 }
-                syncTodoDoc(entry.item);
+                pushToCloud();
                 showToast('Restored "' + entry.item.text + '"');
             }
 
@@ -1203,9 +1106,10 @@
                 };
 
                 state.customers.unshift(newEntry);
+                sortCustomersByRecentActivity();
                 closeAddCustomerModal();
                 openCustomerPage(newEntry.id);
-                syncCustomerDoc(newEntry, true);
+                pushToCloud();
                 showToast('Added ' + name);
             }
 
@@ -1333,11 +1237,13 @@
                 };
 
                 customer.notes = [newNote].concat(customer.notes || []);
+                customer.updatedAt = now;
+                sortCustomersByRecentActivity();
                 if (state.noteFilter === 'ARCHIVED') state.noteFilter = 'ACTIVE';
 
                 input.value = '';
                 renderApp();
-                syncCustomerDoc(customer, true);
+                pushToCloud();
                 var refreshed = document.getElementById('note-composer-input');
                 if (refreshed) refreshed.focus();
             }
@@ -1354,10 +1260,12 @@
                 if (note) {
                     note.text = updatedText;
                     note.updatedAt = Date.now();
+                    customer.updatedAt = note.updatedAt;
                 }
                 state.editingNoteId = null;
+                sortCustomersByRecentActivity();
                 renderApp();
-                syncCustomerDoc(customer, true);
+                pushToCloud();
             }
 
             function confirmDeleteCustomer(customerId) {
@@ -1378,7 +1286,7 @@
                     }
                     closeConfirmModal();
                     renderApp();
-                    deleteCustomerDoc(customerId);
+                    pushToCloud();
                     showToast('Deleted "' + customer.name + '"');
                 };
 
@@ -1507,16 +1415,19 @@
                         var cust = getSelectedCustomer();
                         if (!cust) break;
                         var count = 0;
+                        var now = Date.now();
                         (cust.notes || []).forEach(function (n) {
                             if (!n.archived && n.strikethrough) {
                                 n.archived = true;
-                                n.updatedAt = Date.now();
+                                n.updatedAt = now;
                                 count++;
                             }
                         });
                         if (count > 0) {
+                            cust.updatedAt = now;
+                            sortCustomersByRecentActivity();
                             renderApp();
-                            syncCustomerDoc(cust, true);
+                            pushToCloud();
                             showToast('Archived ' + count + ' resolved ' + (count === 1 ? 'note' : 'notes'));
                         }
                         break;
@@ -1527,8 +1438,10 @@
                         if (!n1) break;
                         n1.strikethrough = !n1.strikethrough;
                         n1.updatedAt = Date.now();
+                        c1.updatedAt = n1.updatedAt;
+                        sortCustomersByRecentActivity();
                         renderApp();
-                        syncCustomerDoc(c1, true);
+                        pushToCloud();
                         break;
                     }
                     case 'toggle-archive-note': {
@@ -1537,8 +1450,10 @@
                         if (!n2) break;
                         n2.archived = !n2.archived;
                         n2.updatedAt = Date.now();
+                        c2.updatedAt = n2.updatedAt;
+                        sortCustomersByRecentActivity();
                         renderApp();
-                        syncCustomerDoc(c2, true);
+                        pushToCloud();
                         showToast(n2.archived ? 'Note archived' : 'Note restored to active');
                         break;
                     }
@@ -1548,14 +1463,18 @@
                         var idx = (c3.notes || []).findIndex(function (n) { return n.id === id; });
                         if (idx === -1) break;
                         var deletedNote = c3.notes.splice(idx, 1)[0];
+                        c3.updatedAt = Date.now();
+                        sortCustomersByRecentActivity();
                         renderApp();
-                        syncCustomerDoc(c3, true);
+                        pushToCloud();
                         showToast('Note deleted', function () {
                             var targetCust = state.customers.find(function (c) { return c.id === c3.id; });
                             if (!targetCust) return;
                             targetCust.notes.splice(Math.min(idx, targetCust.notes.length), 0, deletedNote);
+                            targetCust.updatedAt = Date.now();
+                            sortCustomersByRecentActivity();
                             renderApp();
-                            syncCustomerDoc(targetCust, true);
+                            pushToCloud();
                         });
                         break;
                     }
@@ -1630,15 +1549,19 @@
                     var c1 = state.customers.find(function (c) { return c.id === id; });
                     if (!c1) return;
                     c1.assignee = target.value;
+                    c1.updatedAt = Date.now();
+                    sortCustomersByRecentActivity();
                     renderApp();
-                    syncCustomerDoc(c1, true);
+                    pushToCloud();
                     showToast('Moved to ' + target.value);
                 } else if (action === 'change-status') {
                     var c2 = state.customers.find(function (c) { return c.id === id; });
                     if (!c2) return;
                     c2.status = target.value;
+                    c2.updatedAt = Date.now();
+                    sortCustomersByRecentActivity();
                     renderApp();
-                    syncCustomerDoc(c2, true);
+                    pushToCloud();
                     showToast('Status updated to ' + target.value);
                 }
             });
@@ -1671,7 +1594,7 @@
                     if (textarea) textarea.value = '';
                     closeImportModal();
                     renderApp();
-                    syncMultipleCustomerDocs(entries);
+                    pushToCloud();
                     showToast('Imported ' + entries.length + ' ' + (entries.length === 1 ? 'entry' : 'entries'));
                 }
             });
@@ -1700,8 +1623,7 @@
             });
 
             window.addEventListener('beforeunload', function () {
-                if (typeof unsubscribeCustomers === 'function') unsubscribeCustomers();
-                if (typeof unsubscribeTodos === 'function') unsubscribeTodos();
+                if (pollTimerInterval) clearInterval(pollTimerInterval);
                 if (todoRevertTimerInterval) clearInterval(todoRevertTimerInterval);
             });
 

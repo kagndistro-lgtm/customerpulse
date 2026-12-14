@@ -61,16 +61,21 @@
 <body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
 
     <!-- Top Navigation Bar -->
-    <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-20 shadow-2xs">
-        <button type="button" data-action="navigate-home" class="flex items-center gap-2.5 text-left group cursor-pointer focus:outline-none">
-            <div class="w-9 h-9 rounded-xl bg-brand-600 group-hover:bg-brand-700 text-white flex items-center justify-center shadow-xs transition">
-                <i data-lucide="activity" class="w-5 h-5"></i>
-            </div>
-            <div>
-                <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight group-hover:text-brand-600 transition">CustomerPulse</h1>
-                <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Live Customer, Brand &amp; Operations Feed</p>
-            </div>
-        </button>
+    <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20 shadow-2xs">
+        <div class="flex items-center gap-4 sm:gap-6">
+            <button type="button" data-action="navigate-home" class="flex items-center gap-2.5 text-left group cursor-pointer focus:outline-none">
+                <div class="w-9 h-9 rounded-xl bg-brand-600 group-hover:bg-brand-700 text-white flex items-center justify-center shadow-xs transition">
+                    <i data-lucide="activity" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight group-hover:text-brand-600 transition">CustomerPulse</h1>
+                    <p class="text-[11px] text-slate-500 font-medium hidden md:block">Live Customer, Brand &amp; Operations Feed</p>
+                </div>
+            </button>
+
+            <!-- Top-Level View Tabs (Populated when authenticated) -->
+            <nav id="header-nav-tabs" class="hidden items-center bg-slate-100 p-1 rounded-xl"></nav>
+        </div>
 
         <div class="flex items-center gap-2 sm:gap-3">
             <!-- Real-time Sync Status Pill -->
@@ -79,7 +84,7 @@
                 <span id="sync-status-text">Checking session...</span>
             </span>
 
-            <!-- Logged-in User Controls (Populated dynamically) -->
+            <!-- Logged-in User Controls -->
             <div id="header-user-controls" class="hidden items-center gap-2"></div>
         </div>
     </header>
@@ -93,6 +98,48 @@
 
     <!-- Main App Container -->
     <main id="app-root" class="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-5 overflow-x-hidden"></main>
+
+    <!-- Message Patty Modal -->
+    <div id="message-patty-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden note-enter">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                        <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-semibold text-slate-900">Message Patty</h3>
+                        <p class="text-xs text-slate-500">Send a categorized note directly to Patty's inbox</p>
+                    </div>
+                </div>
+                <button type="button" data-action="close-message-patty-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="message-patty-form" class="p-6 space-y-4">
+                <div>
+                    <label for="patty-msg-category" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Category *</label>
+                    <select id="patty-msg-category" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500">
+                        <option value="General">General</option>
+                        <option value="Pricing">Pricing</option>
+                        <option value="Brand Updates">Brand Updates</option>
+                        <option value="Purchasing">Purchasing</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="patty-msg-text" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Note for Patty *</label>
+                    <textarea id="patty-msg-text" rows="4" required placeholder="Write your update, question, or request for Patty..." class="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 resize-y"></textarea>
+                </div>
+                <div class="pt-1 flex items-center justify-end gap-2">
+                    <button type="button" data-action="close-message-patty-modal" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition cursor-pointer">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>Send to Patty</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- Add Customer / Brand Modal -->
     <div id="add-customer-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
@@ -272,6 +319,20 @@
                 'URGENT': 'bg-rose-50 text-rose-700 border-rose-200 font-semibold'
             };
 
+            var PATTY_CATEGORIES = [
+                'General',
+                'Pricing',
+                'Brand Updates',
+                'Purchasing'
+            ];
+
+            var PATTY_CATEGORY_STYLES = {
+                'General': 'bg-slate-100 text-slate-700 border-slate-200',
+                'Pricing': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'Brand Updates': 'bg-teal-50 text-teal-800 border-teal-200',
+                'Purchasing': 'bg-amber-50 text-amber-800 border-amber-200'
+            };
+
             var STATUS_STYLES = {
                 'Needs Attention': 'bg-amber-50 text-amber-700 border-amber-200/80',
                 'Active': 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
@@ -310,9 +371,12 @@
                 authBusy: false,
                 currentUser: null,
                 teamMembers: [],
-                currentView: 'HOME',
+                directoryUsers: [],
+                currentView: 'HOME', // 'HOME' | 'CUSTOMER_DETAIL' | 'PATTY_TASKS'
                 customers: [],
                 todos: [],
+                pattyTasks: [],     // Tasks created by Patty/Admin and assigned to users
+                pattyMessages: [],  // Admin sees all; non-admin users only receive their own messages
                 recentlyCompletedTodos: [],
                 selectedCustomerId: null,
                 searchQuery: '',
@@ -320,7 +384,12 @@
                 statusFilter: 'ALL',
                 noteFilter: 'ACTIVE',
                 selectedTag: 'General',
-                editingNoteId: null
+                editingNoteId: null,
+                pattyTaskFilter: 'OPEN',       // 'OPEN' | 'RESOLVED' | 'ALL'
+                pattyInboxFilter: 'OPEN',      // 'OPEN' | 'RESOLVED' | 'ALL'
+                pattyCategoryFilter: 'ALL',    // 'ALL' | 'General' | 'Pricing' | 'Brand Updates' | 'Purchasing'
+                pattyTeamFeedFilter: 'OPEN',   // 'OPEN' | 'RESOLVED' | 'ALL'
+                replyingToMessageId: null
             };
 
             function refreshIcons() {
@@ -393,6 +462,27 @@
                 return state.customers.find(function (c) { return c.id === state.selectedCustomerId; }) || null;
             }
 
+            function isCurrentUserAdmin() {
+                return Boolean(state.currentUser && state.currentUser.role === 'admin');
+            }
+
+            function isItemForCurrentUser(assigneeId, assigneeName) {
+                if (!state.currentUser) return false;
+                if (assigneeId === 'ALL') return true;
+                if (assigneeId && assigneeId === state.currentUser.id) return true;
+                var meName = (state.currentUser.displayName || '').trim().toLowerCase();
+                var targetName = (assigneeName || '').trim().toLowerCase();
+                return Boolean(meName && targetName && meName === targetName);
+            }
+
+            function isMessageOwnedByCurrentUser(msg) {
+                if (!msg || !state.currentUser) return false;
+                if (msg.senderId && msg.senderId === state.currentUser.id) return true;
+                var msgSender = String(msg.senderName || '').trim().toLowerCase();
+                var userDisplay = String(state.currentUser.displayName || '').trim().toLowerCase();
+                return Boolean(msgSender && userDisplay && msgSender === userDisplay);
+            }
+
             function setSyncStatus(mode, label) {
                 var dot = document.getElementById('sync-status-dot');
                 var text = document.getElementById('sync-status-text');
@@ -413,6 +503,46 @@
                 }
             }
 
+            function updateHeaderNavigation() {
+                var nav = document.getElementById('header-nav-tabs');
+                if (!nav) return;
+
+                if (state.authStatus !== 'AUTHENTICATED') {
+                    nav.classList.add('hidden');
+                    nav.classList.remove('inline-flex');
+                    nav.innerHTML = '';
+                    return;
+                }
+
+                nav.classList.remove('hidden');
+                nav.classList.add('inline-flex');
+
+                var isAdmin = isCurrentUserAdmin();
+                var openBadgeCount = isAdmin
+                    ? state.pattyMessages.filter(function (m) { return !m.resolved; }).length +
+                      state.pattyTasks.filter(function (t) { return !t.resolved; }).length
+                    : state.pattyMessages.filter(function (m) { return !m.resolved && isMessageOwnedByCurrentUser(m); }).length +
+                      state.pattyTasks.filter(function (t) { return !t.resolved && isItemForCurrentUser(t.assigneeId, t.assigneeName); }).length;
+
+                var isDirectory = state.currentView === 'HOME' || state.currentView === 'CUSTOMER_DETAIL';
+                var isPattyTab = state.currentView === 'PATTY_TASKS';
+
+                nav.innerHTML =
+                    '<button type="button" data-action="navigate-home" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' +
+                        (isDirectory ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' +
+                        '<i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>' +
+                        '<span>Workspace</span>' +
+                    '</button>' +
+                    '<button type="button" data-action="navigate-patty-tasks" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ' +
+                        (isPattyTab ? 'bg-white text-purple-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' +
+                        '<i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-purple-600"></i>' +
+                        '<span>Patty\'s Tasks</span>' +
+                        (openBadgeCount > 0
+                            ? '<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700">' + openBadgeCount + '</span>'
+                            : '') +
+                    '</button>';
+            }
+
             function updateHeaderUserControls() {
                 var container = document.getElementById('header-user-controls');
                 if (!container) return;
@@ -427,7 +557,7 @@
                 container.classList.remove('hidden');
                 container.classList.add('flex');
 
-                var isAdmin = state.currentUser.role === 'admin';
+                var isAdmin = isCurrentUserAdmin();
                 container.innerHTML =
                     '<button type="button" data-action="open-team-modal" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-full transition cursor-pointer" title="Account & Team Settings">' +
                         '<span class="w-5 h-5 rounded-full bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center">' + escapeHTML(getInitials(state.currentUser.displayName)) + '</span>' +
@@ -460,6 +590,7 @@
                             state.authStatus = 'NEEDS_SETUP';
                             state.currentUser = null;
                             setSyncStatus('locked', 'Setup required');
+                            updateHeaderNavigation();
                             updateHeaderUserControls();
                             renderApp();
                             return;
@@ -469,6 +600,7 @@
                             state.authStatus = 'LOGIN';
                             state.currentUser = null;
                             setSyncStatus('locked', 'Sign in required');
+                            updateHeaderNavigation();
                             updateHeaderUserControls();
                             renderApp();
                             return;
@@ -477,6 +609,7 @@
                         state.authStatus = 'AUTHENTICATED';
                         state.currentUser = data.user;
                         state.teamMembers = Array.isArray(data.team) ? data.team : [];
+                        updateHeaderNavigation();
                         updateHeaderUserControls();
                         startWorkspaceSync();
                     })
@@ -535,12 +668,16 @@
                     state.authStatus = 'LOGIN';
                     state.currentUser = null;
                     state.teamMembers = [];
+                    state.directoryUsers = [];
                     state.customers = [];
                     state.todos = [];
+                    state.pattyTasks = [];
+                    state.pattyMessages = [];
                     state.currentView = 'HOME';
                     state.selectedCustomerId = null;
                     lastRemoteUpdatedAt = 0;
                     setSyncStatus('locked', 'Signed out');
+                    updateHeaderNavigation();
                     updateHeaderUserControls();
                     renderApp();
                 });
@@ -564,6 +701,10 @@
                         });
                     })
                     .then(function (data) {
+                        if (Array.isArray(data.directoryUsers)) {
+                            state.directoryUsers = data.directoryUsers;
+                        }
+
                         var remoteTs = Number(data.updatedAt || 0);
                         if (isInitial || remoteTs > lastRemoteUpdatedAt) {
                             lastRemoteUpdatedAt = remoteTs;
@@ -579,6 +720,18 @@
                                 return (b.createdAt || 0) - (a.createdAt || 0);
                             });
 
+                            state.pattyTasks = (Array.isArray(data.pattyTasks) ? data.pattyTasks : []).sort(function (a, b) {
+                                return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+                            });
+
+                            state.pattyMessages = (Array.isArray(data.pattyMessages) ? data.pattyMessages : []).map(function (m) {
+                                return Object.assign({}, m, {
+                                    replies: Array.isArray(m.replies) ? m.replies : []
+                                });
+                            }).sort(function (a, b) {
+                                return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+                            });
+
                             if (state.currentView === 'CUSTOMER_DETAIL' && state.selectedCustomerId) {
                                 var stillExists = state.customers.some(function (c) {
                                     return c.id === state.selectedCustomerId;
@@ -589,6 +742,7 @@
                                 }
                             }
 
+                            updateHeaderNavigation();
                             renderApp();
                         }
 
@@ -603,6 +757,7 @@
 
             function pushToCloud() {
                 if (state.authStatus !== 'AUTHENTICATED') return;
+                updateHeaderNavigation();
                 if (isSaving) {
                     pendingSave = true;
                     return;
@@ -617,7 +772,9 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         customers: state.customers,
-                        todos: state.todos
+                        todos: state.todos,
+                        pattyTasks: state.pattyTasks,
+                        pattyMessages: state.pattyMessages
                     })
                 })
                     .then(function (res) {
@@ -690,6 +847,8 @@
                 var root = document.getElementById('app-root');
                 if (!root) return;
 
+                updateHeaderNavigation();
+
                 if (state.authStatus === 'CHECKING') {
                     root.innerHTML =
                         '<div class="max-w-md mx-auto mt-16 bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-2xs">' +
@@ -712,7 +871,9 @@
                 var composerEl = document.getElementById('note-composer-input');
                 var composerDraft = composerEl ? composerEl.value : null;
 
-                if (state.currentView === 'CUSTOMER_DETAIL') {
+                if (state.currentView === 'PATTY_TASKS') {
+                    renderPattyTasksPage(root);
+                } else if (state.currentView === 'CUSTOMER_DETAIL') {
                     var customer = getSelectedCustomer();
                     if (!customer) {
                         state.currentView = 'HOME';
@@ -772,6 +933,416 @@
             }
 
             /* ============================================================================
+               PATTY'S TASKS VIEW (ADMIN-ONLY INBOX + TEAM ASSIGNMENTS & REPLIES)
+               ============================================================================ */
+            function renderPattyTasksPage(root) {
+                var isAdmin = isCurrentUserAdmin();
+
+                // 1. Tasks assigned by Patty (Admin sees all; team members see tasks assigned to them or All Team)
+                var visiblePattyTasks = isAdmin
+                    ? state.pattyTasks
+                    : state.pattyTasks.filter(function (t) {
+                        return isItemForCurrentUser(t.assigneeId, t.assigneeName);
+                    });
+
+                var filteredPattyTasks = visiblePattyTasks.filter(function (t) {
+                    if (state.pattyTaskFilter === 'OPEN') return !t.resolved;
+                    if (state.pattyTaskFilter === 'RESOLVED') return Boolean(t.resolved);
+                    return true;
+                });
+
+                var openAssignedTasksCount = visiblePattyTasks.filter(function (t) { return !t.resolved; }).length;
+                var openMessagesCount = state.pattyMessages.filter(function (m) { return !m.resolved; }).length;
+
+                // 2. Admin-only Inbox (All messages sent to Patty by team members)
+                var filteredPattyInbox = isAdmin
+                    ? state.pattyMessages.filter(function (m) {
+                        if (state.pattyInboxFilter === 'OPEN' && m.resolved) return false;
+                        if (state.pattyInboxFilter === 'RESOLVED' && !m.resolved) return false;
+                        if (state.pattyCategoryFilter !== 'ALL' && m.category !== state.pattyCategoryFilter) return false;
+                        return true;
+                    })
+                    : [];
+
+                // 3. Team Updates & Patty's Responses
+                // For non-admins, state.pattyMessages already contains ONLY their own messages from the server
+                var myUpdates = [];
+                state.pattyMessages.forEach(function (m) {
+                    var isMine = isMessageOwnedByCurrentUser(m);
+                    if (isMine || !isAdmin) {
+                        myUpdates.push({
+                            kind: 'MESSAGE_REPLY',
+                            id: m.id,
+                            category: m.category || 'General',
+                            text: m.text,
+                            senderName: m.senderName,
+                            replies: m.replies || [],
+                            resolved: Boolean(m.resolved),
+                            resolvedBy: m.resolvedBy || '',
+                            createdAt: m.createdAt,
+                            updatedAt: m.updatedAt || m.createdAt
+                        });
+                    }
+                });
+
+                if (isAdmin) {
+                    state.pattyTasks.forEach(function (t) {
+                        if (isItemForCurrentUser(t.assigneeId, t.assigneeName)) {
+                            myUpdates.push({
+                                kind: 'ASSIGNED_TASK',
+                                id: t.id,
+                                assigneeName: t.assigneeName,
+                                text: t.text,
+                                createdBy: t.createdBy || 'Patty',
+                                resolved: Boolean(t.resolved),
+                                resolvedBy: t.resolvedBy || '',
+                                createdAt: t.createdAt,
+                                updatedAt: t.updatedAt || t.createdAt
+                            });
+                        }
+                    });
+                }
+
+                myUpdates.sort(function (a, b) {
+                    return (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt);
+                });
+
+                var filteredTeamFeed = myUpdates.filter(function (item) {
+                    if (state.pattyTeamFeedFilter === 'OPEN') return !item.resolved;
+                    if (state.pattyTeamFeedFilter === 'RESOLVED') return item.resolved;
+                    return true;
+                });
+
+                // Assignee options for Admin task composer
+                var assignableMembers = state.directoryUsers.filter(function (u) {
+                    return (u.username || '').toLowerCase().indexOf('patty') === -1 &&
+                           (u.displayName || '').toLowerCase().indexOf('patty') === -1;
+                });
+                var assigneeOptionsHtml = '<option value="ALL">All Team Members</option>' +
+                    assignableMembers.map(function (u) {
+                        return '<option value="' + escapeHTML(u.id) + '">' + escapeHTML(u.displayName) + ' (@' + escapeHTML(u.username) + ')</option>';
+                    }).join('');
+
+                // Admin-only assignment form
+                var assignFormHtml = isAdmin
+                    ? '<form id="patty-assign-form" class="mt-3.5 bg-purple-50/50 border border-purple-100 rounded-xl p-3 space-y-2.5">' +
+                          '<div class="flex items-center justify-between gap-2">' +
+                              '<label for="patty-assign-user" class="text-[11px] font-bold text-purple-900 uppercase tracking-wider">Assign To:</label>' +
+                              '<select id="patty-assign-user" class="text-xs font-semibold text-slate-800 bg-white border border-purple-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-purple-500">' +
+                                  assigneeOptionsHtml +
+                              '</select>' +
+                          '</div>' +
+                          '<textarea id="patty-assign-text" rows="2" required placeholder="Write a task or note to assign to the team..." class="w-full px-3 py-2 bg-white border border-purple-200/80 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 resize-y"></textarea>' +
+                          '<button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-2xs transition cursor-pointer">' +
+                              '<i data-lucide="plus" class="w-3.5 h-3.5"></i>' +
+                              '<span>Assign Note</span>' +
+                          '</button>' +
+                      '</form>'
+                    : '';
+
+                // Admin-only Patty's Inbox Column
+                var pattyInboxColumnHtml = isAdmin
+                    ? '<section class="bg-white border border-slate-200 border-t-4 border-t-indigo-500 rounded-2xl p-3.5 sm:p-4 shadow-2xs min-w-0">' +
+                          '<div class="flex items-start justify-between gap-2 pb-3.5 border-b border-slate-100">' +
+                              '<div class="flex items-center gap-2.5 min-w-0">' +
+                                  '<div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">' +
+                                      '<i data-lucide="inbox" class="w-4 h-4"></i>' +
+                                  '</div>' +
+                                  '<div class="min-w-0">' +
+                                      '<div class="flex items-center gap-1.5">' +
+                                          '<h3 class="text-base font-bold text-slate-900 tracking-tight truncate">Patty\'s Inbox</h3>' +
+                                          '<span class="px-2 py-0.5 rounded-full text-xs font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200/80 shrink-0">' + openMessagesCount + '</span>' +
+                                      '</div>' +
+                                      '<p class="text-[11px] text-slate-500 mt-0.5 truncate">Admin view &middot; All incoming notes for Patty</p>' +
+                                  '</div>' +
+                              '</div>' +
+                          '</div>' +
+
+                          '<div class="mt-3.5 space-y-2">' +
+                              '<div class="flex flex-wrap items-center gap-1">' +
+                                  ['ALL'].concat(PATTY_CATEGORIES).map(function (cat) {
+                                      var active = state.pattyCategoryFilter === cat;
+                                      var lbl = cat === 'ALL' ? 'All Topics' : cat;
+                                      return '<button type="button" data-action="filter-patty-category" data-value="' + escapeHTML(cat) + '" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ' +
+                                          (active
+                                              ? 'bg-indigo-600 text-white border-indigo-600'
+                                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') + '">' + escapeHTML(lbl) + '</button>';
+                                  }).join('') +
+                              '</div>' +
+
+                              '<div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">' +
+                                  ['OPEN', 'RESOLVED', 'ALL'].map(function (flt) {
+                                      var active = state.pattyInboxFilter === flt;
+                                      var lbl = flt === 'OPEN' ? 'Open' : (flt === 'RESOLVED' ? 'Resolved' : 'All');
+                                      return '<button type="button" data-action="filter-patty-inbox" data-value="' + flt + '" class="flex-1 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' + (active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' + lbl + '</button>';
+                                  }).join('') +
+                              '</div>' +
+                          '</div>' +
+
+                          '<div class="mt-3.5 space-y-3">' +
+                              (filteredPattyInbox.length === 0
+                                  ? '<div class="bg-slate-50/70 border border-dashed border-slate-200 rounded-xl py-8 px-4 text-center"><p class="text-xs font-medium text-slate-500">No messages match this filter.</p></div>'
+                                  : filteredPattyInbox.map(function (msg) {
+                                      var catStyle = PATTY_CATEGORY_STYLES[msg.category] || PATTY_CATEGORY_STYLES.General;
+                                      var isReplying = state.replyingToMessageId === msg.id;
+
+                                      var repliesHtml = (msg.replies && msg.replies.length > 0)
+                                          ? '<div class="mt-2.5 space-y-1.5 pl-3 border-l-2 border-purple-300">' +
+                                                msg.replies.map(function (rep) {
+                                                    return '<div class="bg-purple-50/70 rounded-lg px-2.5 py-1.5 text-xs">' +
+                                                        '<div class="flex items-center justify-between gap-2 text-[10px] text-purple-800 font-semibold mb-0.5">' +
+                                                            '<span>' + escapeHTML(rep.author || 'Patty') + '</span>' +
+                                                            '<span class="font-normal text-purple-500">' + formatRelativeTime(rep.createdAt) + '</span>' +
+                                                        '</div>' +
+                                                        '<p class="text-slate-800 whitespace-pre-wrap break-words">' + escapeHTML(rep.text) + '</p>' +
+                                                    '</div>';
+                                                }).join('') +
+                                            '</div>'
+                                          : '';
+
+                                      var replyBoxHtml = isReplying
+                                          ? '<form data-action="submit-patty-reply" data-id="' + escapeHTML(msg.id) + '" class="mt-2.5 space-y-2">' +
+                                                '<textarea id="patty-reply-input-' + escapeHTML(msg.id) + '" rows="2" required placeholder="Write a response..." class="w-full px-3 py-2 bg-slate-50 border border-indigo-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"></textarea>' +
+                                                '<div class="flex items-center gap-1.5">' +
+                                                    '<button type="submit" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer">Send Reply</button>' +
+                                                    '<button type="button" data-action="cancel-patty-reply" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg cursor-pointer">Cancel</button>' +
+                                                '</div>' +
+                                            '</form>'
+                                          : '';
+
+                                      return '<div class="border rounded-xl p-3 transition ' + (msg.resolved ? 'bg-slate-50/70 border-slate-200/80' : 'bg-white border-slate-200 shadow-2xs') + '">' +
+                                          '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+                                              '<div class="flex items-center gap-1.5 min-w-0">' +
+                                                  '<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold border ' + catStyle + '">' + escapeHTML(msg.category || 'General') + '</span>' +
+                                                  '<span class="text-xs font-bold text-slate-800 truncate">From ' + escapeHTML(msg.senderName || 'Team') + '</span>' +
+                                              '</div>' +
+                                              '<span class="text-[10px] text-slate-400 shrink-0">' + formatRelativeTime(msg.createdAt) + '</span>' +
+                                          '</div>' +
+                                          '<p class="text-xs sm:text-sm whitespace-pre-wrap break-words leading-snug ' + (msg.resolved ? 'line-through text-slate-400' : 'text-slate-800') + '">' + escapeHTML(msg.text) + '</p>' +
+                                          repliesHtml +
+                                          replyBoxHtml +
+                                          '<div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">' +
+                                              '<button type="button" data-action="start-patty-reply" data-id="' + escapeHTML(msg.id) + '" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer">' +
+                                                  '<i data-lucide="reply" class="w-3.5 h-3.5"></i>' +
+                                                  '<span>Reply</span>' +
+                                              '</button>' +
+                                              '<div class="flex items-center gap-1.5">' +
+                                                  '<button type="button" data-action="toggle-patty-msg-resolved" data-id="' + escapeHTML(msg.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' +
+                                                      (msg.resolved
+                                                          ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200') + '">' +
+                                                      '<i data-lucide="' + (msg.resolved ? 'rotate-ccw' : 'check') + '" class="w-3 h-3"></i>' +
+                                                      '<span>' + (msg.resolved ? 'Reopen' : 'Mark Resolved') + '</span>' +
+                                                  '</button>' +
+                                                  '<button type="button" data-action="delete-patty-msg" data-id="' + escapeHTML(msg.id) + '" title="Delete message" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg transition cursor-pointer">' +
+                                                      '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>' +
+                                                  '</button>' +
+                                              '</div>' +
+                                          '</div>' +
+                                      '</div>';
+                                  }).join('')) +
+                          '</div>' +
+                      '</section>'
+                    : '';
+
+                var headerSummaryText = isAdmin
+                    ? openAssignedTasksCount + ' open tasks &middot; ' + openMessagesCount + ' open inbox messages'
+                    : openAssignedTasksCount + ' assigned tasks &middot; ' + openMessagesCount + ' my open notes';
+
+                root.innerHTML =
+                    '<div class="note-enter">' +
+                        '<!-- Header -->' +
+                        '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
+                            '<div>' +
+                                '<div class="flex flex-wrap items-center gap-2.5">' +
+                                    '<h2 class="text-2xl font-bold text-slate-900 tracking-tight">Patty\'s Tasks</h2>' +
+                                    '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">' +
+                                        headerSummaryText +
+                                    '</span>' +
+                                '</div>' +
+                                '<p class="text-sm text-slate-500 mt-0.5">' +
+                                    (isAdmin
+                                        ? 'Assign tasks from Patty to team members, reply to Patty\'s Inbox, and track resolutions.'
+                                        : 'View tasks assigned to you by Patty and review Patty\'s responses to your messages.') +
+                                '</p>' +
+                            '</div>' +
+
+                            '<div class="flex flex-wrap items-center gap-2">' +
+                                '<button type="button" data-action="open-message-patty-modal" class="inline-flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer">' +
+                                    '<i data-lucide="message-square-plus" class="w-4 h-4"></i>' +
+                                    '<span>Message Patty</span>' +
+                                '</button>' +
+                                '<button type="button" data-action="navigate-home" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-2xs transition cursor-pointer">' +
+                                    '<i data-lucide="arrow-left" class="w-4 h-4 text-slate-500"></i>' +
+                                    '<span>Directory</span>' +
+                                '</button>' +
+                            '</div>' +
+                        '</div>' +
+
+                        '<!-- Grid: 3 Columns for Admins (includes Patty\'s Inbox), 2 Columns for Non-Admins -->' +
+                        '<div class="mt-5 grid grid-cols-1 ' + (isAdmin ? 'lg:grid-cols-3' : 'lg:grid-cols-2') + ' gap-4 xl:gap-6 items-start w-full">' +
+
+                            '<!-- COLUMN 1: ASSIGNED BY PATTY -->' +
+                            '<section class="bg-white border border-slate-200 border-t-4 border-t-purple-600 rounded-2xl p-3.5 sm:p-4 shadow-2xs min-w-0">' +
+                                '<div class="flex items-start justify-between gap-2 pb-3.5 border-b border-slate-100">' +
+                                    '<div class="flex items-center gap-2.5 min-w-0">' +
+                                        '<div class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-xs shrink-0">' +
+                                            '<i data-lucide="user-check" class="w-4 h-4"></i>' +
+                                        '</div>' +
+                                        '<div class="min-w-0">' +
+                                            '<h3 class="text-base font-bold text-slate-900 tracking-tight truncate">Assigned by Patty</h3>' +
+                                            '<p class="text-[11px] text-slate-500 mt-0.5 truncate">' +
+                                                (isAdmin ? 'Create notes &amp; tasks assigned to team members' : 'Tasks assigned to you by Patty') +
+                                            '</p>' +
+                                        '</div>' +
+                                    '</div>' +
+                                '</div>' +
+
+                                assignFormHtml +
+
+                                '<!-- Filter Tabs -->' +
+                                '<div class="mt-3.5 flex items-center gap-1 bg-slate-100 p-1 rounded-xl">' +
+                                    ['OPEN', 'RESOLVED', 'ALL'].map(function (flt) {
+                                        var active = state.pattyTaskFilter === flt;
+                                        var lbl = flt === 'OPEN' ? 'Open' : (flt === 'RESOLVED' ? 'Resolved' : 'All');
+                                        return '<button type="button" data-action="filter-patty-tasks" data-value="' + flt + '" class="flex-1 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' + (active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' + lbl + '</button>';
+                                    }).join('') +
+                                '</div>' +
+
+                                '<!-- Task Cards -->' +
+                                '<div class="mt-3.5 space-y-2.5">' +
+                                    (filteredPattyTasks.length === 0
+                                        ? '<div class="bg-slate-50/70 border border-dashed border-slate-200 rounded-xl py-8 px-4 text-center"><p class="text-xs font-medium text-slate-500">No tasks in this view.</p></div>'
+                                        : filteredPattyTasks.map(function (task) {
+                                            return '<div class="border rounded-xl p-3 transition ' + (task.resolved ? 'bg-slate-50/70 border-slate-200/80' : 'bg-white border-slate-200 shadow-2xs') + '">' +
+                                                '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+                                                    '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">' +
+                                                        '<i data-lucide="user" class="w-3 h-3"></i>' +
+                                                        '<span>To: ' + escapeHTML(task.assigneeName || 'All Team') + '</span>' +
+                                                    '</span>' +
+                                                    '<span class="text-[10px] text-slate-400">' + formatRelativeTime(task.createdAt) + '</span>' +
+                                                '</div>' +
+                                                '<p class="text-xs sm:text-sm whitespace-pre-wrap break-words leading-snug ' + (task.resolved ? 'line-through text-slate-400' : 'text-slate-800') + '">' + escapeHTML(task.text) + '</p>' +
+                                                '<div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">' +
+                                                    '<span class="text-[11px] text-slate-400">' +
+                                                        (task.resolved ? 'Resolved by ' + escapeHTML(task.resolvedBy || 'Team') : 'Assigned by ' + escapeHTML(task.createdBy || 'Patty')) +
+                                                    '</span>' +
+                                                    '<div class="flex items-center gap-1.5">' +
+                                                        '<button type="button" data-action="toggle-patty-task-resolved" data-id="' + escapeHTML(task.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' +
+                                                            (task.resolved
+                                                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200') + '">' +
+                                                            '<i data-lucide="' + (task.resolved ? 'rotate-ccw' : 'check') + '" class="w-3 h-3"></i>' +
+                                                            '<span>' + (task.resolved ? 'Reopen' : 'Mark Resolved') + '</span>' +
+                                                        '</button>' +
+                                                        (isAdmin
+                                                            ? '<button type="button" data-action="delete-patty-task" data-id="' + escapeHTML(task.id) + '" title="Delete task" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg transition cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>'
+                                                            : '') +
+                                                    '</div>' +
+                                                '</div>' +
+                                            '</div>';
+                                        }).join('')) +
+                                '</div>' +
+                            '</section>' +
+
+                            pattyInboxColumnHtml +
+
+                            '<!-- COLUMN 3: MY MESSAGES & PATTY\'S RESPONSES -->' +
+                            '<section class="bg-white border border-slate-200 border-t-4 border-t-emerald-500 rounded-2xl p-3.5 sm:p-4 shadow-2xs min-w-0">' +
+                                '<div class="flex items-start justify-between gap-2 pb-3.5 border-b border-slate-100">' +
+                                    '<div class="flex items-center gap-2.5 min-w-0">' +
+                                        '<div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">' +
+                                            '<i data-lucide="check-circle-2" class="w-4 h-4"></i>' +
+                                        '</div>' +
+                                        '<div class="min-w-0">' +
+                                            '<h3 class="text-base font-bold text-slate-900 tracking-tight truncate">My Notes &amp; Patty\'s Replies</h3>' +
+                                            '<p class="text-[11px] text-slate-500 mt-0.5 truncate">Review responses from Patty &amp; mark resolved</p>' +
+                                        '</div>' +
+                                    '</div>' +
+                                '</div>' +
+
+                                '<!-- Filter Tabs -->' +
+                                '<div class="mt-3.5 flex items-center gap-1 bg-slate-100 p-1 rounded-xl">' +
+                                    ['OPEN', 'RESOLVED', 'ALL'].map(function (flt) {
+                                        var active = state.pattyTeamFeedFilter === flt;
+                                        var lbl = flt === 'OPEN' ? 'Needs Action' : (flt === 'RESOLVED' ? 'Resolved' : 'All');
+                                        return '<button type="button" data-action="filter-patty-team-feed" data-value="' + flt + '" class="flex-1 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' + (active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900') + '">' + lbl + '</button>';
+                                    }).join('') +
+                                '</div>' +
+
+                                '<!-- Feed Items -->' +
+                                '<div class="mt-3.5 space-y-3">' +
+                                    (filteredTeamFeed.length === 0
+                                        ? '<div class="bg-slate-50/70 border border-dashed border-slate-200 rounded-xl py-8 px-4 text-center"><p class="text-xs font-medium text-slate-500">No messages or replies in this view.</p></div>'
+                                        : filteredTeamFeed.map(function (item) {
+                                            if (item.kind === 'ASSIGNED_TASK') {
+                                                return '<div class="border rounded-xl p-3 transition ' + (item.resolved ? 'bg-slate-50/70 border-slate-200/80' : 'bg-white border-slate-200 shadow-2xs') + '">' +
+                                                    '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+                                                        '<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">Task from ' + escapeHTML(item.createdBy) + '</span>' +
+                                                        '<span class="text-[10px] text-slate-400">For ' + escapeHTML(item.assigneeName) + ' &middot; ' + formatRelativeTime(item.createdAt) + '</span>' +
+                                                    '</div>' +
+                                                    '<p class="text-xs sm:text-sm whitespace-pre-wrap break-words leading-snug ' + (item.resolved ? 'line-through text-slate-400' : 'text-slate-800') + '">' + escapeHTML(item.text) + '</p>' +
+                                                    '<div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">' +
+                                                        '<span class="text-[11px] text-slate-400">' + (item.resolved ? 'Resolved by ' + escapeHTML(item.resolvedBy || 'Team') : 'Awaiting resolution') + '</span>' +
+                                                        '<button type="button" data-action="toggle-patty-task-resolved" data-id="' + escapeHTML(item.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' +
+                                                            (item.resolved
+                                                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                                                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs') + '">' +
+                                                            '<i data-lucide="' + (item.resolved ? 'rotate-ccw' : 'check') + '" class="w-3 h-3"></i>' +
+                                                            '<span>' + (item.resolved ? 'Reopen' : 'Mark Resolved') + '</span>' +
+                                                        '</button>' +
+                                                    '</div>' +
+                                                '</div>';
+                                            }
+
+                                            var catStyle = PATTY_CATEGORY_STYLES[item.category] || PATTY_CATEGORY_STYLES.General;
+                                            var hasReplies = item.replies && item.replies.length > 0;
+                                            var repliesList = hasReplies
+                                                ? '<div class="mt-2.5 space-y-1.5 pl-3 border-l-2 border-emerald-400">' +
+                                                      item.replies.map(function (rep) {
+                                                          return '<div class="bg-emerald-50/70 rounded-lg px-2.5 py-1.5 text-xs">' +
+                                                              '<div class="flex items-center justify-between gap-2 text-[10px] text-emerald-800 font-semibold mb-0.5">' +
+                                                                  '<span>Response from ' + escapeHTML(rep.author || 'Patty') + '</span>' +
+                                                                  '<span class="font-normal text-emerald-600">' + formatRelativeTime(rep.createdAt) + '</span>' +
+                                                              '</div>' +
+                                                              '<p class="text-slate-800 whitespace-pre-wrap break-words">' + escapeHTML(rep.text) + '</p>' +
+                                                          '</div>';
+                                                      }).join('') +
+                                                  '</div>'
+                                                : '<p class="mt-2 text-[11px] text-slate-400 italic">Waiting for Patty\'s response...</p>';
+
+                                            return '<div class="border rounded-xl p-3 transition ' + (item.resolved ? 'bg-slate-50/70 border-slate-200/80' : (hasReplies ? 'bg-white border-emerald-300 shadow-2xs' : 'bg-white border-slate-200 shadow-2xs')) + '">' +
+                                                '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+                                                    '<div class="flex items-center gap-1.5 min-w-0">' +
+                                                        '<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold border ' + catStyle + '">' + escapeHTML(item.category) + '</span>' +
+                                                        '<span class="text-xs font-semibold text-slate-600 truncate">' + escapeHTML(item.senderName) + ' &rarr; Patty</span>' +
+                                                    '</div>' +
+                                                    (hasReplies && !item.resolved
+                                                        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">Replied</span>'
+                                                        : '<span class="text-[10px] text-slate-400 shrink-0">' + formatRelativeTime(item.createdAt) + '</span>') +
+                                                '</div>' +
+                                                '<p class="text-xs sm:text-sm whitespace-pre-wrap break-words leading-snug ' + (item.resolved ? 'line-through text-slate-400' : 'text-slate-800') + '">' + escapeHTML(item.text) + '</p>' +
+                                                repliesList +
+                                                '<div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">' +
+                                                    '<span class="text-[11px] text-slate-400">' + (item.resolved ? 'Resolved by ' + escapeHTML(item.resolvedBy || 'Team') : (hasReplies ? 'Response ready to review' : 'Sent to Patty')) + '</span>' +
+                                                    '<button type="button" data-action="toggle-patty-msg-resolved" data-id="' + escapeHTML(item.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ' +
+                                                        (item.resolved
+                                                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                                            : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs') + '">' +
+                                                        '<i data-lucide="' + (item.resolved ? 'rotate-ccw' : 'check') + '" class="w-3 h-3"></i>' +
+                                                        '<span>' + (item.resolved ? 'Reopen' : 'Mark Resolved') + '</span>' +
+                                                    '</button>' +
+                                                '</div>' +
+                                            '</div>';
+                                        }).join('')) +
+                                '</div>' +
+                            '</section>' +
+
+                        '</div>' +
+                    '</div>';
+            }
+
+            /* ============================================================================
                TEAM & PASSWORD MODAL
                ============================================================================ */
             function openTeamModal() {
@@ -792,7 +1363,7 @@
                 var body = document.getElementById('team-modal-body');
                 if (!body || !state.currentUser) return;
 
-                var isAdmin = state.currentUser.role === 'admin';
+                var isAdmin = isCurrentUserAdmin();
                 var adminSection = '';
 
                 if (isAdmin) {
@@ -817,14 +1388,14 @@
                             '<h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">Add Coworker Login</h4>' +
                             '<form id="create-user-form" class="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">' +
                                 '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
-                                    '<input type="text" id="new-user-name" required placeholder="Display Name (e.g., Mia)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
-                                    '<input type="text" id="new-user-username" required placeholder="Username (e.g., mia)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
+                                    '<input type="text" id="new-user-name" required placeholder="Display Name (e.g., Patty)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
+                                    '<input type="text" id="new-user-username" required placeholder="Username (e.g., patty)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
                                 '</div>' +
                                 '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
                                     '<input type="password" id="new-user-password" required minlength="6" placeholder="Password (min 6 chars)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
                                     '<select id="new-user-role" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:border-brand-500">' +
                                         '<option value="member">Team Member</option>' +
-                                        '<option value="admin">Admin</option>' +
+                                        '<option value="admin">Admin (Can view Patty\'s Inbox)</option>' +
                                     '</select>' +
                                 '</div>' +
                                 '<button type="submit" class="w-full py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Create Coworker Account</button>' +
@@ -885,6 +1456,10 @@
                     }
                 }
 
+                var repliedMessagesCount = state.pattyMessages.filter(function (m) {
+                    return !m.resolved && isMessageOwnedByCurrentUser(m) && m.replies && m.replies.length > 0;
+                }).length;
+
                 root.innerHTML =
                     '<div class="note-enter">' +
                         '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
@@ -895,6 +1470,13 @@
                                 '</p>' +
                             '</div>' +
                             '<div class="flex flex-wrap items-center gap-2">' +
+                                '<button type="button" data-action="open-message-patty-modal" class="inline-flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-xs transition cursor-pointer">' +
+                                    '<i data-lucide="message-square-plus" class="w-4 h-4"></i>' +
+                                    '<span>Message Patty</span>' +
+                                    (repliedMessagesCount > 0
+                                        ? '<span class="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white text-purple-700">' + repliedMessagesCount + '</span>'
+                                        : '') +
+                                '</button>' +
                                 '<button type="button" data-action="open-import-modal" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-2xs transition cursor-pointer">' +
                                     '<i data-lucide="upload" class="w-4 h-4 text-slate-500"></i>' +
                                     '<span>Import</span>' +
@@ -1263,6 +1845,16 @@
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
 
+            function navigatePattyTasks() {
+                if (state.authStatus !== 'AUTHENTICATED') return;
+                state.currentView = 'PATTY_TASKS';
+                state.selectedCustomerId = null;
+                state.editingNoteId = null;
+                state.replyingToMessageId = null;
+                renderApp();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
             function openCustomerPage(customerId) {
                 state.currentView = 'CUSTOMER_DETAIL';
                 state.selectedCustomerId = customerId;
@@ -1271,6 +1863,24 @@
                 state.editingNoteId = null;
                 renderApp();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            function openMessagePattyModal() {
+                var modal = document.getElementById('message-patty-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(function () {
+                    var el = document.getElementById('patty-msg-text');
+                    if (el) el.focus();
+                }, 40);
+            }
+
+            function closeMessagePattyModal() {
+                var modal = document.getElementById('message-patty-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                var form = document.getElementById('message-patty-form');
+                if (form) form.reset();
             }
 
             function startTodoRevertTicker() {
@@ -1650,6 +2260,81 @@
                     case 'navigate-home':
                         navigateHome();
                         break;
+                    case 'navigate-patty-tasks':
+                        navigatePattyTasks();
+                        break;
+                    case 'open-message-patty-modal':
+                        openMessagePattyModal();
+                        break;
+                    case 'close-message-patty-modal':
+                        closeMessagePattyModal();
+                        break;
+                    case 'filter-patty-tasks':
+                        state.pattyTaskFilter = value;
+                        renderApp();
+                        break;
+                    case 'filter-patty-inbox':
+                        state.pattyInboxFilter = value;
+                        renderApp();
+                        break;
+                    case 'filter-patty-category':
+                        state.pattyCategoryFilter = value;
+                        renderApp();
+                        break;
+                    case 'filter-patty-team-feed':
+                        state.pattyTeamFeedFilter = value;
+                        renderApp();
+                        break;
+                    case 'toggle-patty-task-resolved': {
+                        var task = state.pattyTasks.find(function (t) { return t.id === id; });
+                        if (!task) break;
+                        task.resolved = !task.resolved;
+                        task.resolvedBy = task.resolved && state.currentUser ? state.currentUser.displayName : '';
+                        task.updatedAt = Date.now();
+                        renderApp();
+                        pushToCloud();
+                        showToast(task.resolved ? 'Task marked resolved' : 'Task reopened');
+                        break;
+                    }
+                    case 'delete-patty-task': {
+                        if (!isCurrentUserAdmin()) break;
+                        state.pattyTasks = state.pattyTasks.filter(function (t) { return t.id !== id; });
+                        renderApp();
+                        pushToCloud();
+                        showToast('Assigned task deleted');
+                        break;
+                    }
+                    case 'start-patty-reply': {
+                        if (!isCurrentUserAdmin()) break;
+                        state.replyingToMessageId = id;
+                        renderApp();
+                        var replyBox = document.getElementById('patty-reply-input-' + id);
+                        if (replyBox) replyBox.focus();
+                        break;
+                    }
+                    case 'cancel-patty-reply':
+                        state.replyingToMessageId = null;
+                        renderApp();
+                        break;
+                    case 'toggle-patty-msg-resolved': {
+                        var msg = state.pattyMessages.find(function (m) { return m.id === id; });
+                        if (!msg) break;
+                        msg.resolved = !msg.resolved;
+                        msg.resolvedBy = msg.resolved && state.currentUser ? state.currentUser.displayName : '';
+                        msg.updatedAt = Date.now();
+                        renderApp();
+                        pushToCloud();
+                        showToast(msg.resolved ? 'Message marked resolved' : 'Message reopened');
+                        break;
+                    }
+                    case 'delete-patty-msg': {
+                        if (!isCurrentUserAdmin()) break;
+                        state.pattyMessages = state.pattyMessages.filter(function (m) { return m.id !== id; });
+                        renderApp();
+                        pushToCloud();
+                        showToast('Message deleted');
+                        break;
+                    }
                     case 'logout':
                         handleLogout();
                         break;
@@ -1668,6 +2353,7 @@
                             return res.json().then(function (data) {
                                 if (!res.ok) throw new Error(data.error || 'Failed to delete user');
                                 state.teamMembers = state.teamMembers.filter(function (m) { return m.id !== id; });
+                                state.directoryUsers = state.directoryUsers.filter(function (m) { return m.id !== id; });
                                 renderTeamModalBody();
                                 refreshIcons();
                                 showToast('User removed');
@@ -1904,8 +2590,91 @@
             });
 
             document.addEventListener('submit', function (event) {
-                var formId = event.target.id;
-                if (formId === 'auth-setup-form') {
+                var form = event.target;
+                var formId = form.id;
+
+                if (form.dataset && form.dataset.action === 'submit-patty-reply') {
+                    event.preventDefault();
+                    if (!isCurrentUserAdmin()) return;
+                    var msgId = form.dataset.id;
+                    var replyInput = document.getElementById('patty-reply-input-' + msgId);
+                    var replyText = replyInput ? replyInput.value.trim() : '';
+                    if (!replyText) return;
+
+                    var msg = state.pattyMessages.find(function (m) { return m.id === msgId; });
+                    if (msg) {
+                        var now = Date.now();
+                        msg.replies = (msg.replies || []).concat([{
+                            id: generateId('rep'),
+                            text: replyText,
+                            author: state.currentUser ? state.currentUser.displayName : 'Patty',
+                            createdAt: now
+                        }]);
+                        msg.updatedAt = now;
+                    }
+                    state.replyingToMessageId = null;
+                    renderApp();
+                    pushToCloud();
+                    showToast('Reply sent');
+                    return;
+                }
+
+                if (formId === 'message-patty-form') {
+                    event.preventDefault();
+                    var category = document.getElementById('patty-msg-category').value;
+                    var text = document.getElementById('patty-msg-text').value.trim();
+                    if (!text) return;
+
+                    var now = Date.now();
+                    state.pattyMessages.unshift({
+                        id: generateId('pmsg'),
+                        category: PATTY_CATEGORIES.indexOf(category) !== -1 ? category : 'General',
+                        text: text,
+                        senderId: state.currentUser ? state.currentUser.id : '',
+                        senderName: state.currentUser ? state.currentUser.displayName : 'Team Member',
+                        replies: [],
+                        resolved: false,
+                        resolvedBy: '',
+                        createdAt: now,
+                        updatedAt: now
+                    });
+
+                    closeMessagePattyModal();
+                    renderApp();
+                    pushToCloud();
+                    showToast('Message sent to Patty');
+                } else if (formId === 'patty-assign-form') {
+                    event.preventDefault();
+                    if (!isCurrentUserAdmin()) return;
+                    var select = document.getElementById('patty-assign-user');
+                    var textArea = document.getElementById('patty-assign-text');
+                    var assigneeId = select ? select.value : 'ALL';
+                    var assigneeName = 'All Team';
+                    if (assigneeId !== 'ALL') {
+                        var matchedUser = state.directoryUsers.find(function (u) { return u.id === assigneeId; });
+                        if (matchedUser) assigneeName = matchedUser.displayName;
+                    }
+                    var taskText = textArea ? textArea.value.trim() : '';
+                    if (!taskText) return;
+
+                    var ts = Date.now();
+                    state.pattyTasks.unshift({
+                        id: generateId('ptask'),
+                        assigneeId: assigneeId,
+                        assigneeName: assigneeName,
+                        text: taskText,
+                        createdBy: state.currentUser ? state.currentUser.displayName : 'Patty',
+                        resolved: false,
+                        resolvedBy: '',
+                        createdAt: ts,
+                        updatedAt: ts
+                    });
+
+                    if (textArea) textArea.value = '';
+                    renderApp();
+                    pushToCloud();
+                    showToast('Assigned task to ' + assigneeName);
+                } else if (formId === 'auth-setup-form') {
                     event.preventDefault();
                     submitAuthForm('setup', {
                         displayName: document.getElementById('auth-display-name').value,
@@ -1942,6 +2711,7 @@
                         });
                     }).then(function (authData) {
                         state.teamMembers = Array.isArray(authData.team) ? authData.team : [];
+                        state.directoryUsers = state.teamMembers.slice();
                         renderTeamModalBody();
                         refreshIcons();
                         showToast('Account created for ' + displayName);
@@ -2021,6 +2791,7 @@
                     closeAddCustomerModal();
                     closeImportModal();
                     closeTeamModal();
+                    closeMessagePattyModal();
                     closeConfirmModal();
                 }
             });

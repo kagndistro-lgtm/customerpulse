@@ -76,12 +76,15 @@
             <!-- Real-time Sync Status Pill -->
             <span id="sync-status-pill" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200/80">
                 <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span id="sync-status-text">Connecting to Cloudflare...</span>
+                <span id="sync-status-text">Checking session...</span>
             </span>
+
+            <!-- Logged-in User Controls (Populated dynamically) -->
+            <div id="header-user-controls" class="hidden items-center gap-2"></div>
         </div>
     </header>
 
-    <!-- KV Setup Banner (Shown only if PULSE_KV binding is missing) -->
+    <!-- KV Setup Banner -->
     <div id="kv-setup-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-3 text-xs sm:text-sm text-amber-900">
         <div class="max-w-6xl mx-auto">
             <strong class="font-semibold">Cloudflare KV binding missing:</strong> In Cloudflare Dashboard &rarr; your Pages project &rarr; <strong>Settings &rarr; Bindings &rarr; Add &rarr; KV namespace</strong>, bind a KV namespace with Variable name <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono text-xs">PULSE_KV</code> and redeploy.
@@ -203,6 +206,27 @@
         </div>
     </div>
 
+    <!-- Team & Account Management Modal -->
+    <div id="team-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden note-enter max-h-[90vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-semibold text-slate-900">Team Logins &amp; Security</h3>
+                        <p class="text-xs text-slate-500">Manage coworker access and account passwords</p>
+                    </div>
+                </div>
+                <button type="button" data-action="close-team-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="team-modal-body" class="p-6 space-y-6 overflow-y-auto"></div>
+        </div>
+    </div>
+
     <!-- Custom Confirmation Modal -->
     <div id="confirm-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-6 note-enter">
@@ -223,9 +247,10 @@
     <!-- Floating Toast Notification -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- Application Logic (Cloudflare Pages Functions + Workers KV Sync) -->
+    <!-- Application Logic -->
     <script>
         (function () {
+            var AUTH_ENDPOINT = '/api/auth';
             var SYNC_ENDPOINT = '/api/sync';
             var POLL_INTERVAL_MS = 3000;
             var ASSIGNEES = ['Customers', 'Brands'];
@@ -280,6 +305,11 @@
             var lastRemoteUpdatedAt = 0;
 
             var state = {
+                authStatus: 'CHECKING', // 'CHECKING' | 'NEEDS_SETUP' | 'LOGIN' | 'AUTHENTICATED'
+                authError: '',
+                authBusy: false,
+                currentUser: null,
+                teamMembers: [],
                 currentView: 'HOME',
                 customers: [],
                 todos: [],
@@ -376,18 +406,46 @@
                     dot.classList.add('bg-brand-500', 'animate-ping');
                 } else if (mode === 'error') {
                     dot.classList.add('bg-rose-500');
+                } else if (mode === 'locked') {
+                    dot.classList.add('bg-slate-400');
                 } else {
                     dot.classList.add('bg-amber-400', 'animate-pulse');
                 }
             }
 
-            /* ============================================================================
-               CLOUDFLARE KV REAL-TIME SYNC (PULL & PUSH)
-               ============================================================================ */
-            function pullFromCloud(isInitial) {
-                if (isSaving) return;
+            function updateHeaderUserControls() {
+                var container = document.getElementById('header-user-controls');
+                if (!container) return;
 
-                fetch(SYNC_ENDPOINT, { cache: 'no-store' })
+                if (state.authStatus !== 'AUTHENTICATED' || !state.currentUser) {
+                    container.classList.add('hidden');
+                    container.classList.remove('flex');
+                    container.innerHTML = '';
+                    return;
+                }
+
+                container.classList.remove('hidden');
+                container.classList.add('flex');
+
+                var isAdmin = state.currentUser.role === 'admin';
+                container.innerHTML =
+                    '<button type="button" data-action="open-team-modal" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-full transition cursor-pointer" title="Account & Team Settings">' +
+                        '<span class="w-5 h-5 rounded-full bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center">' + escapeHTML(getInitials(state.currentUser.displayName)) + '</span>' +
+                        '<span class="hidden sm:inline">' + escapeHTML(state.currentUser.displayName) + '</span>' +
+                        (isAdmin ? '<span class="hidden md:inline text-[10px] px-1.5 py-0.2 rounded bg-brand-100 text-brand-700">Admin</span>' : '') +
+                    '</button>' +
+                    '<button type="button" data-action="logout" title="Sign out" class="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1.5 rounded-lg hover:bg-rose-50 transition cursor-pointer">' +
+                        '<i data-lucide="log-out" class="w-3.5 h-3.5"></i>' +
+                        '<span class="hidden sm:inline">Sign out</span>' +
+                    '</button>';
+            }
+
+            /* ============================================================================
+               AUTHENTICATION FLOW
+               ============================================================================ */
+            function checkAuthSession() {
+                setSyncStatus('connecting', 'Checking session...');
+                fetch(AUTH_ENDPOINT, { cache: 'no-store' })
                     .then(function (res) {
                         return res.json().then(function (data) {
                             if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -398,6 +456,114 @@
                         var banner = document.getElementById('kv-setup-banner');
                         if (banner) banner.classList.add('hidden');
 
+                        if (data.needsSetup) {
+                            state.authStatus = 'NEEDS_SETUP';
+                            state.currentUser = null;
+                            setSyncStatus('locked', 'Setup required');
+                            updateHeaderUserControls();
+                            renderApp();
+                            return;
+                        }
+
+                        if (!data.user) {
+                            state.authStatus = 'LOGIN';
+                            state.currentUser = null;
+                            setSyncStatus('locked', 'Sign in required');
+                            updateHeaderUserControls();
+                            renderApp();
+                            return;
+                        }
+
+                        state.authStatus = 'AUTHENTICATED';
+                        state.currentUser = data.user;
+                        state.teamMembers = Array.isArray(data.team) ? data.team : [];
+                        updateHeaderUserControls();
+                        startWorkspaceSync();
+                    })
+                    .catch(function (err) {
+                        console.error('Auth check failed:', err);
+                        setSyncStatus('error', 'KV binding / network error');
+                        var banner = document.getElementById('kv-setup-banner');
+                        if (banner && String(err.message).indexOf('PULSE_KV') !== -1) {
+                            banner.classList.remove('hidden');
+                        }
+                        state.authStatus = 'LOGIN';
+                        state.authError = err.message;
+                        renderApp();
+                    });
+            }
+
+            function submitAuthForm(action, payload) {
+                if (state.authBusy) return;
+                state.authBusy = true;
+                state.authError = '';
+                renderApp();
+
+                fetch(AUTH_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(Object.assign({ action: action }, payload))
+                })
+                    .then(function (res) {
+                        return res.json().then(function (data) {
+                            if (!res.ok) throw new Error(data.error || 'Authentication failed.');
+                            return data;
+                        });
+                    })
+                    .then(function () {
+                        state.authBusy = false;
+                        state.authError = '';
+                        checkAuthSession();
+                    })
+                    .catch(function (err) {
+                        state.authBusy = false;
+                        state.authError = err.message;
+                        renderApp();
+                    });
+            }
+
+            function handleLogout() {
+                if (pollTimerInterval) {
+                    clearInterval(pollTimerInterval);
+                    pollTimerInterval = null;
+                }
+                fetch(AUTH_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'logout' })
+                }).finally(function () {
+                    state.authStatus = 'LOGIN';
+                    state.currentUser = null;
+                    state.teamMembers = [];
+                    state.customers = [];
+                    state.todos = [];
+                    state.currentView = 'HOME';
+                    state.selectedCustomerId = null;
+                    lastRemoteUpdatedAt = 0;
+                    setSyncStatus('locked', 'Signed out');
+                    updateHeaderUserControls();
+                    renderApp();
+                });
+            }
+
+            /* ============================================================================
+               CLOUDFLARE KV REAL-TIME SYNC (AUTHENTICATED)
+               ============================================================================ */
+            function pullFromCloud(isInitial) {
+                if (isSaving || state.authStatus !== 'AUTHENTICATED') return;
+
+                fetch(SYNC_ENDPOINT, { cache: 'no-store' })
+                    .then(function (res) {
+                        if (res.status === 401) {
+                            handleLogout();
+                            throw new Error('Session expired');
+                        }
+                        return res.json().then(function (data) {
+                            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
                         var remoteTs = Number(data.updatedAt || 0);
                         if (isInitial || remoteTs > lastRemoteUpdatedAt) {
                             lastRemoteUpdatedAt = remoteTs;
@@ -429,16 +595,14 @@
                         setSyncStatus('live', 'Live team sync');
                     })
                     .catch(function (err) {
+                        if (err.message === 'Session expired') return;
                         console.error('Cloudflare sync pull error:', err);
-                        setSyncStatus('error', 'KV binding / network error');
-                        var banner = document.getElementById('kv-setup-banner');
-                        if (banner && String(err.message).indexOf('PULSE_KV') !== -1) {
-                            banner.classList.remove('hidden');
-                        }
+                        setSyncStatus('error', 'Sync network error');
                     });
             }
 
             function pushToCloud() {
+                if (state.authStatus !== 'AUTHENTICATED') return;
                 if (isSaving) {
                     pendingSave = true;
                     return;
@@ -457,6 +621,10 @@
                     })
                 })
                     .then(function (res) {
+                        if (res.status === 401) {
+                            handleLogout();
+                            throw new Error('Session expired');
+                        }
                         return res.json().then(function (data) {
                             if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
                             return data;
@@ -469,6 +637,7 @@
                         setSyncStatus('live', 'Live team sync');
                     })
                     .catch(function (err) {
+                        if (err.message === 'Session expired') return;
                         console.error('Cloudflare sync push error:', err);
                         setSyncStatus('error', 'Sync failed');
                         showToast('Could not save to Cloudflare: ' + err.message);
@@ -481,29 +650,18 @@
                     });
             }
 
-            function initRealtimeSync() {
-                try {
-                    localStorage.removeItem('customer_pulse_fallback_v1');
-                    localStorage.removeItem('customer_pulse_todos_v1');
-                } catch (e) {}
-
+            function startWorkspaceSync() {
                 pullFromCloud(true);
-
+                if (pollTimerInterval) clearInterval(pollTimerInterval);
                 pollTimerInterval = setInterval(function () {
-                    if (!document.hidden) {
+                    if (!document.hidden && state.authStatus === 'AUTHENTICATED') {
                         pullFromCloud(false);
                     }
                 }, POLL_INTERVAL_MS);
-
-                document.addEventListener('visibilitychange', function () {
-                    if (!document.hidden) {
-                        pullFromCloud(false);
-                    }
-                });
             }
 
             /* ============================================================================
-               VIEW ROUTER (PRESERVES ACTIVE INPUT DRAFTS ACROSS LIVE POLLING)
+               VIEW ROUTER & AUTH SCREENS
                ============================================================================ */
             function captureActiveDraft() {
                 var active = document.activeElement;
@@ -532,6 +690,24 @@
                 var root = document.getElementById('app-root');
                 if (!root) return;
 
+                if (state.authStatus === 'CHECKING') {
+                    root.innerHTML =
+                        '<div class="max-w-md mx-auto mt-16 bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-2xs">' +
+                            '<div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-3">' +
+                                '<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>' +
+                            '</div>' +
+                            '<p class="text-sm font-semibold text-slate-700">Verifying team session...</p>' +
+                        '</div>';
+                    refreshIcons();
+                    return;
+                }
+
+                if (state.authStatus === 'NEEDS_SETUP' || state.authStatus === 'LOGIN') {
+                    renderAuthScreen(root, state.authStatus === 'NEEDS_SETUP');
+                    refreshIcons();
+                    return;
+                }
+
                 var activeDraft = captureActiveDraft();
                 var composerEl = document.getElementById('note-composer-input');
                 var composerDraft = composerEl ? composerEl.value : null;
@@ -556,6 +732,125 @@
                 restoreActiveDraft(activeDraft);
             }
 
+            function renderAuthScreen(root, isSetup) {
+                var errorBanner = state.authError
+                    ? '<div class="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">' + escapeHTML(state.authError) + '</div>'
+                    : '';
+
+                root.innerHTML =
+                    '<div class="max-w-md mx-auto mt-8 sm:mt-14 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm note-enter">' +
+                        '<div class="flex items-center gap-3 mb-5">' +
+                            '<div class="w-11 h-11 rounded-2xl bg-brand-600 text-white flex items-center justify-center shadow-xs shrink-0">' +
+                                '<i data-lucide="' + (isSetup ? 'shield-plus' : 'lock') + '" class="w-5 h-5"></i>' +
+                            '</div>' +
+                            '<div>' +
+                                '<h2 class="text-lg font-bold text-slate-900">' + (isSetup ? 'Create Team Admin Account' : 'Sign In to CustomerPulse') + '</h2>' +
+                                '<p class="text-xs text-slate-500">' + (isSetup ? 'Set up the primary admin login to unlock your shared workspace.' : 'Enter your team username and password to continue.') + '</p>' +
+                            '</div>' +
+                        '</div>' +
+                        errorBanner +
+                        '<form id="' + (isSetup ? 'auth-setup-form' : 'auth-login-form') + '" class="space-y-4">' +
+                            (isSetup
+                                ? '<div>' +
+                                      '<label for="auth-display-name" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Your Name *</label>' +
+                                      '<input type="text" id="auth-display-name" required placeholder="e.g., Alex" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">' +
+                                  '</div>'
+                                : '') +
+                            '<div>' +
+                                '<label for="auth-username" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Username *</label>' +
+                                '<input type="text" id="auth-username" required autocomplete="username" placeholder="e.g., alex" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">' +
+                            '</div>' +
+                            '<div>' +
+                                '<label for="auth-password" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Password *</label>' +
+                                '<input type="password" id="auth-password" required minlength="6" autocomplete="' + (isSetup ? 'new-password' : 'current-password') + '" placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">' +
+                            '</div>' +
+                            '<button type="submit" ' + (state.authBusy ? 'disabled' : '') + ' class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl shadow-xs transition cursor-pointer">' +
+                                (state.authBusy ? 'Please wait...' : (isSetup ? 'Create Admin & Enter Workspace' : 'Sign In')) +
+                            '</button>' +
+                        '</form>' +
+                    '</div>';
+            }
+
+            /* ============================================================================
+               TEAM & PASSWORD MODAL
+               ============================================================================ */
+            function openTeamModal() {
+                var modal = document.getElementById('team-modal');
+                renderTeamModalBody();
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                refreshIcons();
+            }
+
+            function closeTeamModal() {
+                var modal = document.getElementById('team-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+
+            function renderTeamModalBody() {
+                var body = document.getElementById('team-modal-body');
+                if (!body || !state.currentUser) return;
+
+                var isAdmin = state.currentUser.role === 'admin';
+                var adminSection = '';
+
+                if (isAdmin) {
+                    var memberRows = state.teamMembers.map(function (m) {
+                        var isSelf = m.id === state.currentUser.id;
+                        return '<li class="flex items-center justify-between gap-2 py-2.5 px-3 bg-slate-50 rounded-xl border border-slate-200/80">' +
+                            '<div class="min-w-0">' +
+                                '<div class="flex items-center gap-2">' +
+                                    '<span class="text-sm font-semibold text-slate-900 truncate">' + escapeHTML(m.displayName) + '</span>' +
+                                    '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ' + (m.role === 'admin' ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-700') + '">' + escapeHTML(m.role) + '</span>' +
+                                '</div>' +
+                                '<p class="text-xs text-slate-500 truncate">@' + escapeHTML(m.username) + '</p>' +
+                            '</div>' +
+                            (isSelf
+                                ? '<span class="text-[11px] text-slate-400 font-medium">You</span>'
+                                : '<button type="button" data-action="delete-team-user" data-id="' + escapeHTML(m.id) + '" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer" title="Remove user"><i data-lucide="trash-2" class="w-4 h-4"></i></button>') +
+                        '</li>';
+                    }).join('');
+
+                    adminSection =
+                        '<div>' +
+                            '<h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">Add Coworker Login</h4>' +
+                            '<form id="create-user-form" class="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">' +
+                                '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+                                    '<input type="text" id="new-user-name" required placeholder="Display Name (e.g., Mia)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
+                                    '<input type="text" id="new-user-username" required placeholder="Username (e.g., mia)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
+                                '</div>' +
+                                '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+                                    '<input type="password" id="new-user-password" required minlength="6" placeholder="Password (min 6 chars)" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brand-500">' +
+                                    '<select id="new-user-role" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:border-brand-500">' +
+                                        '<option value="member">Team Member</option>' +
+                                        '<option value="admin">Admin</option>' +
+                                    '</select>' +
+                                '</div>' +
+                                '<button type="submit" class="w-full py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Create Coworker Account</button>' +
+                            '</form>' +
+                        '</div>' +
+                        '<div>' +
+                            '<h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">Active Team Accounts (' + state.teamMembers.length + ')</h4>' +
+                            '<ul class="space-y-2">' + memberRows + '</ul>' +
+                        '</div>';
+                }
+
+                body.innerHTML =
+                    adminSection +
+                    '<div class="' + (isAdmin ? 'pt-4 border-t border-slate-100' : '') + '">' +
+                        '<h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">Change Your Password</h4>' +
+                        '<form id="change-password-form" class="space-y-2.5">' +
+                            '<input type="password" id="cp-current-pass" required placeholder="Current password" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brand-500">' +
+                            '<input type="password" id="cp-new-pass" required minlength="6" placeholder="New password (min 6 chars)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brand-500">' +
+                            '<button type="submit" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-xl transition cursor-pointer">Update Password</button>' +
+                        '</form>' +
+                    '</div>';
+            }
+
+            /* ============================================================================
+               HOME PAGE & CUSTOMER DETAIL VIEWS
+               ============================================================================ */
             function renderHomePage(root) {
                 var queryText = state.searchQuery.trim().toLowerCase();
 
@@ -705,7 +1000,10 @@
                     ? '<div class="mt-2.5 bg-white border border-slate-200/70 rounded-lg px-2.5 py-2 text-xs">' +
                           '<div class="flex items-center justify-between gap-2 mb-1">' +
                               '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium border ' + (TAG_STYLES[latestNote.tag] || TAG_STYLES.General) + '">' + escapeHTML(latestNote.tag || 'General') + '</span>' +
-                              '<span class="text-[10px] text-slate-400">' + formatRelativeTime(latestNote.updatedAt || latestNote.createdAt) + '</span>' +
+                              '<span class="text-[10px] text-slate-400">' +
+                                  (latestNote.author ? escapeHTML(latestNote.author) + ' &middot; ' : '') +
+                                  formatRelativeTime(latestNote.updatedAt || latestNote.createdAt) +
+                              '</span>' +
                           '</div>' +
                           '<p class="text-slate-600 line-clamp-2 ' + (latestNote.strikethrough ? 'line-through text-slate-400' : '') + '">' + escapeHTML(latestNote.text) + '</p>' +
                       '</div>'
@@ -764,7 +1062,10 @@
                                       '<input type="checkbox" data-action="complete-todo" data-id="' + escapeHTML(todo.id) + '" class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0">' +
                                       '<span class="text-xs sm:text-sm text-slate-800 break-words leading-snug">' + escapeHTML(todo.text) + '</span>' +
                                   '</label>' +
-                                  '<span class="text-[11px] text-slate-400 shrink-0">' + formatRelativeTime(todo.createdAt) + '</span>' +
+                                  '<span class="text-[11px] text-slate-400 shrink-0">' +
+                                      (todo.author ? escapeHTML(todo.author) + ' &middot; ' : '') +
+                                      formatRelativeTime(todo.createdAt) +
+                                  '</span>' +
                               '</li>';
                           }).join('') +
                       '</ul>';
@@ -938,6 +1239,7 @@
                             '<div class="flex-1 min-w-0">' +
                                 '<div class="flex flex-wrap items-center gap-2 mb-1.5">' +
                                     '<span class="px-2 py-0.5 rounded-md text-[11px] border ' + tagStyle + '">' + escapeHTML(note.tag || 'General') + '</span>' +
+                                    (note.author ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600">' + escapeHTML(note.author) + '</span>' : '') +
                                     (note.archived ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-200/70 text-slate-600">Archived</span>' : '') +
                                     '<span class="text-[11px] text-slate-400" title="' + formatFullTimestamp(note.createdAt) + '">' + formatFullTimestamp(note.createdAt) + ' (' + formatRelativeTime(note.createdAt) + ')</span>' +
                                 '</div>' +
@@ -950,9 +1252,10 @@
             }
 
             /* ============================================================================
-               NAVIGATION & STATE ACTIONS
+               NAVIGATION & CRUD HANDLERS
                ============================================================================ */
             function navigateHome() {
+                if (state.authStatus !== 'AUTHENTICATED') return;
                 state.currentView = 'HOME';
                 state.selectedCustomerId = null;
                 state.editingNoteId = null;
@@ -1006,6 +1309,7 @@
                 var newTodo = {
                     id: generateId('todo'),
                     text: text,
+                    author: state.currentUser ? state.currentUser.displayName : '',
                     createdAt: Date.now()
                 };
 
@@ -1144,6 +1448,7 @@
                     .map(function (l) { return l.trim(); })
                     .filter(Boolean);
 
+                var authorName = state.currentUser ? state.currentUser.displayName : '';
                 var parsed = [];
                 lines.forEach(function (line, idx) {
                     var parts = splitCSVRow(line);
@@ -1166,6 +1471,7 @@
                         id: generateId('note'),
                         text: initialNote,
                         tag: 'General',
+                        author: authorName,
                         strikethrough: false,
                         archived: false,
                         createdAt: now,
@@ -1230,6 +1536,7 @@
                     id: generateId('note'),
                     text: text,
                     tag: state.selectedTag || 'General',
+                    author: state.currentUser ? state.currentUser.displayName : '',
                     strikethrough: false,
                     archived: false,
                     createdAt: now,
@@ -1326,6 +1633,9 @@
                 setTimeout(function () { toast.remove(); }, durationMs);
             }
 
+            /* ============================================================================
+               DELEGATED DOM EVENTS
+               ============================================================================ */
             document.addEventListener('click', function (event) {
                 var target = event.target.closest('[data-action]');
                 if (!target) return;
@@ -1340,6 +1650,33 @@
                     case 'navigate-home':
                         navigateHome();
                         break;
+                    case 'logout':
+                        handleLogout();
+                        break;
+                    case 'open-team-modal':
+                        openTeamModal();
+                        break;
+                    case 'close-team-modal':
+                        closeTeamModal();
+                        break;
+                    case 'delete-team-user': {
+                        fetch(AUTH_ENDPOINT, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'delete_user', userId: id })
+                        }).then(function (res) {
+                            return res.json().then(function (data) {
+                                if (!res.ok) throw new Error(data.error || 'Failed to delete user');
+                                state.teamMembers = state.teamMembers.filter(function (m) { return m.id !== id; });
+                                renderTeamModalBody();
+                                refreshIcons();
+                                showToast('User removed');
+                            });
+                        }).catch(function (err) {
+                            showToast(err.message);
+                        });
+                        break;
+                    }
                     case 'open-customer':
                         openCustomerPage(id);
                         break;
@@ -1568,7 +1905,72 @@
 
             document.addEventListener('submit', function (event) {
                 var formId = event.target.id;
-                if (formId === 'add-customer-form') {
+                if (formId === 'auth-setup-form') {
+                    event.preventDefault();
+                    submitAuthForm('setup', {
+                        displayName: document.getElementById('auth-display-name').value,
+                        username: document.getElementById('auth-username').value,
+                        password: document.getElementById('auth-password').value
+                    });
+                } else if (formId === 'auth-login-form') {
+                    event.preventDefault();
+                    submitAuthForm('login', {
+                        username: document.getElementById('auth-username').value,
+                        password: document.getElementById('auth-password').value
+                    });
+                } else if (formId === 'create-user-form') {
+                    event.preventDefault();
+                    var displayName = document.getElementById('new-user-name').value;
+                    var username = document.getElementById('new-user-username').value;
+                    var password = document.getElementById('new-user-password').value;
+                    var role = document.getElementById('new-user-role').value;
+
+                    fetch(AUTH_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'create_user',
+                            displayName: displayName,
+                            username: username,
+                            password: password,
+                            role: role
+                        })
+                    }).then(function (res) {
+                        return res.json().then(function (data) {
+                            if (!res.ok) throw new Error(data.error || 'Could not create user');
+                            return fetch(AUTH_ENDPOINT, { cache: 'no-store' }).then(function (r) { return r.json(); });
+                        });
+                    }).then(function (authData) {
+                        state.teamMembers = Array.isArray(authData.team) ? authData.team : [];
+                        renderTeamModalBody();
+                        refreshIcons();
+                        showToast('Account created for ' + displayName);
+                    }).catch(function (err) {
+                        showToast(err.message);
+                    });
+                } else if (formId === 'change-password-form') {
+                    event.preventDefault();
+                    var currentPassword = document.getElementById('cp-current-pass').value;
+                    var newPassword = document.getElementById('cp-new-pass').value;
+
+                    fetch(AUTH_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'change_password',
+                            currentPassword: currentPassword,
+                            newPassword: newPassword
+                        })
+                    }).then(function (res) {
+                        return res.json().then(function (data) {
+                            if (!res.ok) throw new Error(data.error || 'Could not update password');
+                            event.target.reset();
+                            showToast('Password updated');
+                        });
+                    }).catch(function (err) {
+                        showToast(err.message);
+                    });
+                } else if (formId === 'add-customer-form') {
                     handleAddCustomer(event);
                 } else if (formId === 'add-todo-form') {
                     event.preventDefault();
@@ -1618,7 +2020,14 @@
                 if (event.key === 'Escape') {
                     closeAddCustomerModal();
                     closeImportModal();
+                    closeTeamModal();
                     closeConfirmModal();
+                }
+            });
+
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden && state.authStatus === 'AUTHENTICATED') {
+                    pullFromCloud(false);
                 }
             });
 
@@ -1628,7 +2037,7 @@
             });
 
             renderApp();
-            initRealtimeSync();
+            checkAuthSession();
         })();
     </script>
 </body>
